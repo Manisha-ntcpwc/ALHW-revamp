@@ -1,36 +1,22 @@
-import Hero from '../components/Hero'
-import RegionColumn from '../components/RegionColumn'
-import RankingStrip from '../components/RankingStrip'
+import SummaryCards from '../components/SummaryCards'
+import RegionDetail from '../components/RegionDetail'
+import DivisionAnalysis from '../components/DivisionAnalysis'
 import { regions } from '../data/dashboardData'
 
 export default function Dashboard() {
   return (
     <>
-      <Hero />
+      <SummaryCards />
 
       <section className="w-full bg-ivory">
-        <div className="w-full px-6 py-12 md:px-10 md:py-16 lg:px-20 xl:px-32">
-          <div className="mb-10 flex items-start gap-4">
-            <div className="mt-1.5 h-10 w-[3px] shrink-0 bg-brass" aria-hidden="true" />
-            <div>
-              <h2 className="text-2xl font-medium leading-tight text-ink">
-                Division overview
-              </h2>
-              <p className="mt-1 text-sm text-ink-dim">
-                Active status across Andaman &amp; Nicobar, Lakshadweep, and Sagarmala.
-              </p>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 gap-x-14 gap-y-12 md:grid-cols-3 lg:gap-x-20">
-            {regions.map((r, i) => (
-              <RegionColumn key={r.key} region={r} index={i} />
-            ))}
-          </div>
+        <div className="w-full space-y-6 px-3 py-6 sm:space-y-10 sm:px-4 sm:py-10 md:px-6 lg:px-8">
+          {regions.map((region, i) => (
+            <RegionDetail key={region.key} region={region} index={i} />
+          ))}
         </div>
       </section>
 
-      <RankingStrip />
+      <DivisionAnalysis />
     </>
   )
 }

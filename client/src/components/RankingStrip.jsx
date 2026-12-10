@@ -38,7 +38,7 @@ export default function RankingStrip() {
 
   return (
     <section className="w-full bg-slate">
-      <div className="w-full px-6 py-12 md:px-10 md:py-16 lg:px-20 xl:px-32">
+      <div className="w-full px-4 py-12 md:px-6 md:py-16 lg:px-8">
         <div className="mb-10 flex items-start gap-4">
           <div className="mt-1.5 h-10 w-[3px] shrink-0 bg-brass" aria-hidden="true" />
           <div>

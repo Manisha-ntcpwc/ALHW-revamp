@@ -1,25 +1,33 @@
-export default function PageHeader() {
+import { Volume2 } from 'lucide-react'
+
+export default function PageHeader({ title = 'Dashboard', crumbs = ['Home', 'Dashboard Page'] }) {
   return (
-    <section className="w-full bg-ivory">
-      <div className="flex w-full flex-wrap items-start justify-between gap-y-6 gap-x-12 px-6 py-10 md:px-10 md:py-14 lg:px-20 xl:px-32">
-        <div className="flex items-start gap-5">
-          <div className="mt-1.5 h-20 w-[3px] shrink-0 bg-brass" aria-hidden="true" />
-          <div>
-            <h1 className="text-3xl font-light leading-[1.1] text-ink md:text-[2.5rem]">
-              Andaman Lakshadweep Harbour Works
-            </h1>
-            <p className="mt-4 max-w-2xl text-sm text-ink-dim">
-              Ministry of Ports, Shipping &amp; Waterways, Government of India
-            </p>
-          </div>
+    <section className="w-full border-b border-ink/10 bg-slate">
+      <div className="flex w-full flex-wrap items-center justify-between gap-y-3 gap-x-6 px-4 py-5 md:px-6 lg:px-8">
+        <div className="flex items-center gap-2.5">
+          <h1 className="text-xl font-medium text-ink">{title}</h1>
+          <button
+            aria-label="Read page title aloud"
+            className="rounded-sm p-1 text-ink-faint transition-colors hover:text-seal"
+          >
+            <Volume2 size={16} strokeWidth={1.8} />
+          </button>
         </div>
 
-        <div className="text-right text-xs">
-          <div className="text-ink-dim">Last updated</div>
-          <div className="mt-1 text-sm font-medium tnum text-ink">
-            10 December 2026, 09:42 IST
-          </div>
-        </div>
+        <nav aria-label="Breadcrumb" className="text-sm text-ink-faint">
+          {crumbs.map((crumb, i) => (
+            <span key={crumb}>
+              {i === crumbs.length - 1 ? (
+                <span className="text-ink-dim">{crumb}</span>
+              ) : (
+                <a href="/" className="text-seal transition-colors hover:text-seal-light">
+                  {crumb}
+                </a>
+              )}
+              {i < crumbs.length - 1 && <span className="mx-2 text-ink-faint/60">/</span>}
+            </span>
+          ))}
+        </nav>
       </div>
     </section>
   )

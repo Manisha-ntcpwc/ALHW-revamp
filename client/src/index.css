@@ -1,35 +1,6 @@
 @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@300;400;500;600;700&display=swap');
 @import "tailwindcss";
-
-@theme {
-  /* dual-tone section backgrounds — alternating warm/cool bands replace flat white */
-  --color-ivory: #FBF8F3;
-  --color-slate: #EAEFF3;
-
-  --color-ink: #241F1B;
-  --color-ink-dim: #5B5650;
-  --color-ink-faint: #8C8578;
-
-  --color-brown: #7D4F27;
-  --color-brown-deep: #603D1D;
-  --color-brown-soft: #A17147;
-  --color-cream: #F3E8D8;
-  --color-cream-dim: #C9B99D;
-  --color-cream-faint: #8F7E63;
-
-  /* brass: structural accent — section markers, nav active state, in-progress status */
-  --color-brass: #8F6519;
-  --color-brass-light: #D4A24C;
-
-  /* seal: interactive accent (echoes the seal logo blue) — hover, focus, affordances */
-  --color-seal: #0A6E8C;
-  --color-seal-light: #3B93AE;
-
-  /* sea: status color only — complete */
-  --color-sea: #166B52;
-
-  --font-sans: 'IBM Plex Sans', system-ui, -apple-system, sans-serif;
-}
+@import "./styles/palette.css";
 
 :root {
   font-family: var(--font-sans);

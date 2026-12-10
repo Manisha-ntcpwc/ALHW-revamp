@@ -1,23 +1,66 @@
+import { useState, useEffect } from 'react'
+import { AppProvider } from './context/AppContext'
+import { useApp } from './context/useApp'
 import TopNav from './components/TopNav'
-import PageHeader from './components/PageHeader'
+import Sidebar from './components/Sidebar'
+import HeroBanner from './components/HeroBanner'
+import Footer from './components/Footer'
 import Dashboard from './pages/Dashboard'
+import UserList from './pages/UserList'
+import RequestModules from './pages/RequestModules'
+import ProjectList from './pages/ProjectList'
 
-const App = () => {
+function PageContent() {
+  const { page } = useApp()
+  switch (page) {
+    case 'users':    return <UserList />
+    case 'modules':  return <RequestModules />
+    case 'projects': return <ProjectList />
+    default:         return <Dashboard />
+  }
+}
+
+const AppShell = () => {
+  // Desktop: starts expanded (true). Mobile: starts hidden (false).
+  const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth >= 1024)
+  const { page } = useApp()
+
+  // Close mobile overlay on page change
+  useEffect(() => {
+    if (window.innerWidth < 1024) setSidebarOpen(false)
+  }, [page])
+
   return (
     <div className="min-h-screen w-full bg-ivory text-ink">
-      <TopNav />
-      <PageHeader />
-      <main>
-        <Dashboard />
-      </main>
-      <footer className="w-full bg-ivory">
-        <div className="flex w-full flex-wrap items-baseline justify-between gap-y-2 border-t border-ink/10 px-6 py-8 text-xs text-ink-dim md:px-10 lg:px-20 xl:px-32">
-          <span>Ministry of Ports, Shipping &amp; Waterways, Government of India</span>
-          <span className="tnum">&copy; 2026 ALHW</span>
+      <TopNav onToggleSidebar={() => setSidebarOpen((v) => !v)} />
+
+      <div className="flex min-h-[calc(100vh-4rem)] w-full items-stretch">
+        {/* Mobile backdrop */}
+        {sidebarOpen && (
+          <div
+            className="fixed inset-0 z-20 bg-black/40 lg:hidden"
+            onClick={() => setSidebarOpen(false)}
+          />
+        )}
+
+        <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
+
+        <div className="flex min-w-0 flex-1 flex-col">
+          {page === 'dashboard' && <HeroBanner />}
+          <main id="main-content" className="flex-1" tabIndex={-1}>
+            <PageContent />
+          </main>
+          <Footer />
         </div>
-      </footer>
+      </div>
     </div>
   )
 }
+
+const App = () => (
+  <AppProvider>
+    <AppShell />
+  </AppProvider>
+)
 
 export default App
