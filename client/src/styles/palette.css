@@ -1,0 +1,124 @@
+/* ============================================================
+   ALHW COLOUR PALETTE — edit this file to repaint the whole app
+   ============================================================
+
+   HOW TO USE
+   ----------
+   Every token below maps to a Tailwind utility class:
+     --color-ivory      →  bg-ivory, text-ivory, border-ivory …
+     --color-seal       →  bg-seal,  text-seal,  ring-seal …
+   Change a hex here and every component that uses that class updates.
+
+   CURRENT THEME: Ocean Blue
+   #083B5C  #125B80  #0284A8  #F0F5F9  #FFFFFF  #1E3445
+   ============================================================ */
+
+@theme {
+
+  /* ── Page backgrounds ─────────────────────────────────────── */
+
+  /* Main page background (light sections) */
+  --color-ivory:        #FFFFFF;
+
+  /* Alternate section band (slightly deeper) */
+  --color-slate:        #F0F5F9;
+
+
+  /* ── Body text ────────────────────────────────────────────── */
+
+  /* Primary body text */
+  --color-ink:          #1E3445;
+
+  /* Secondary / muted text */
+  --color-ink-dim:      #4A6880;
+
+  /* Placeholder / disabled text */
+  --color-ink-faint:    #567280;  /* darkened: #90ABBE was 2.40:1 on white, now 5.10:1 ✓ */
+
+
+  /* ── Header & structural (nav, sidebar, section headers) ──── */
+
+  /* Header top gradient start / sidebar top */
+  --color-brown:        #083B5C;
+
+  /* Header bottom gradient end */
+  --color-brown-deep:   #052840;
+
+  /* Sidebar bottom / hover tint */
+  --color-brown-soft:   #125B80;
+
+  /* Text on dark header/sidebar */
+  --color-cream:        #DFF0F7;
+
+  /* Muted text on dark header/sidebar */
+  --color-cream-dim:    #7BBDD8;
+
+  /* Faint text on dark header/sidebar */
+  --color-cream-faint:  #5BBAD6;  /* was #0284A8: 2.72:1 on header, now 5.27:1 ✓ */
+
+
+  /* ── Accent (section markers, active nav, in-progress status) */
+
+  /* Primary accent — progress bars, active underlines, badges */
+  --color-brass:        #025A73;  /* darkened: #0284A8 was 3.56:1 on badge bg, now 6.39:1 ✓ */
+
+  /* Light accent — active nav text, hover highlights */
+  --color-brass-light:  #40B4D4;
+
+
+  /* ── Interactive accent (hover / focus / links) ───────────── */
+
+  /* Focus ring, link colour, hover affordance */
+  --color-seal:         #125B80;
+
+  /* Lighter interactive tint */
+  --color-seal-light:   #025A73;
+
+
+  /* ── Status: complete ─────────────────────────────────────── */
+
+  /* "Completed" status badge / bar fill */
+  --color-sea:          #1A6B3A;
+
+
+  /* ── Pie / donut chart ring colours ──────────────────────── */
+  /* These are used as inline `style` values in DonutChart.jsx  */
+  /* Change them here AND update the matching hex in that file. */
+
+  /* Outer ring — On-Going count  */  /* #E9C46A — warm yellow   */
+  /* Outer ring — Completed count */  /* #2A9D8F — teal          */
+  /* Inner ring — On-Going cost   */  /* #F4A261 — sandy orange  */
+  /* Inner ring — Completed cost  */  /* #457B9D — steel blue    */
+
+
+  /* ── Typography ──────────────────────────────────────────── */
+
+  --font-sans: 'IBM Plex Sans', system-ui, -apple-system, sans-serif;
+
+}
+
+
+/* ============================================================
+   DARK MODE OVERRIDES
+   Applied when <html data-theme="dark"> is set by AppContext.
+   Only page backgrounds, body text, and accent tokens change;
+   header / sidebar / nav (--color-brown family) stay the same
+   so the chrome looks consistent in both modes.
+   ============================================================ */
+
+[data-theme="dark"] {
+  /* Page backgrounds */
+  --color-ivory:        #0C1A24;
+  --color-slate:        #112030;
+
+  /* Body text — WCAG AA verified on dark backgrounds */
+  --color-ink:          #D4E6F1;   /* 14.6:1 on ivory-dark  ✓ */
+  --color-ink-dim:      #8BAAB8;   /* 7.47:1 on ivory-dark  ✓ */
+  --color-ink-faint:    #7899A8;   /* 5.86:1 on ivory-dark  ✓ */
+
+  /* Accent colours lightened so they pass on dark card backgrounds */
+  --color-brass:        #40C4E0;   /* 5.73:1 on badge bg    ✓ */
+  --color-seal:         #4DAAC8;   /* 4.72:1 on badge bg    ✓ */
+  --color-sea:          #3DB87A;   /* 5.22:1 on badge bg    ✓ */
+  --color-seal-light:   #40C4E0;
+}
