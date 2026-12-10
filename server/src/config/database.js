@@ -11,8 +11,8 @@ const sequelize = new Sequelize(
     dialect: 'mssql',
     dialectOptions: {
       options: {
-        encrypt: false,
-        trustServerCertificate: true,
+        encrypt: true,
+        trustServerCertificate: false,
       },
     },
     logging: false,
