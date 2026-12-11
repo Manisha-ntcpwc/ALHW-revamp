@@ -5,14 +5,13 @@ const userSeed = require('./src/seed/users.seed')
 
 const PORT = process.env.PORT || 5000
 
-// Schema is owned by sequelize-cli migrations (run as a separate deploy
-// step — see package.json's "migrate" script / the Docker/Railway start
-// command) — not by sequelize.sync(), so changes are versioned and
-// reviewable instead of inferred from the model at boot.
 async function start() {
   try {
     await sequelize.authenticate()
     console.log('Database connected')
+
+    await sequelize.sync()
+    console.log('Database synced')
 
     const count = await User.count()
     if (count === 0) {
