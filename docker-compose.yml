@@ -6,6 +6,7 @@ services:
     env_file:
       - ./server/.env
     environment:
+      DB_DIALECT: mssql
       DB_HOST: host.docker.internal
     extra_hosts:
       - "host.docker.internal:host-gateway"
