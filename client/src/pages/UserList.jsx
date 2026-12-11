@@ -1,35 +1,56 @@
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import { UserPlus, Edit2, KeyRound } from 'lucide-react'
 import DataTable, { Toggle } from '../components/DataTable'
 import { EditUserModal, AddUserModal } from '../components/UserFormModal'
-import { users as initialUsers } from '../data/userData'
+import { listUsers, createUser, updateUser, setUserStatus } from '../api/users'
 
 export default function UserList() {
-  const [users,       setUsers]       = useState(initialUsers)
+  const [users,       setUsers]       = useState([])
+  const [loading,     setLoading]     = useState(true)
+  const [error,       setError]       = useState(null)
   const [roleFilter,  setRoleFilter]  = useState('All')
   const [editTarget,  setEditTarget]  = useState(null)   // user row being edited
   const [showAdd,     setShowAdd]     = useState(false)
 
-  const handleRowUpdate = (updated) => {
-    setUsers((prev) => prev.map((u) => (u.id === updated.id ? { ...updated } : u)))
-  }
+  useEffect(() => {
+    listUsers()
+      .then(setUsers)
+      .catch((err) => setError(err.message))
+      .finally(() => setLoading(false))
+  }, [])
 
-  const handleSaveEdit = (updated) => {
-    setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)))
-  }
-
-  const handleAddUser = (form) => {
-    const newUser = {
-      id:          users.length + 1,
-      loginId:     `ALHW_${String(users.length + 1).padStart(2, '0')}`,
-      userName:    `${form.title} ${form.userName}`.trim(),
-      designation: form.designation,
-      role:        form.role,
-      email:       form.email,
-      phone:       form.phone,
-      active:      true,
+  const handleRowUpdate = async (updated) => {
+    const prev = users
+    setUsers((u) => u.map((row) => (row.id === updated.id ? updated : row)))
+    try {
+      await setUserStatus(updated.id, updated.active)
+    } catch (err) {
+      setUsers(prev)
+      alert(`Could not update status: ${err.message}`)
     }
-    setUsers((prev) => [...prev, newUser])
+  }
+
+  const handleSaveEdit = async (updated) => {
+    try {
+      const saved = await updateUser(updated.id, {
+        userName: updated.userName,
+        designation: updated.designation,
+        email: updated.email,
+        phone: updated.phone,
+      })
+      setUsers((prev) => prev.map((u) => (u.id === saved.id ? saved : u)))
+    } catch (err) {
+      alert(`Could not save changes: ${err.message}`)
+    }
+  }
+
+  const handleAddUser = async (form) => {
+    try {
+      const created = await createUser(form)
+      setUsers((prev) => [...prev, created])
+    } catch (err) {
+      alert(`Could not add user: ${err.message}`)
+    }
   }
 
   const filtered = useMemo(() => {
@@ -125,14 +146,23 @@ export default function UserList() {
       </div>
 
       <div className="rounded-xl border border-ink/10 bg-ivory p-3 shadow-sm sm:p-5">
-        <DataTable
-          title="User List"
-          columns={columns}
-          data={filtered}
-          filterSlot={roleSlot}
-          toolbarActions={addUserBtn}
-          onRowUpdate={handleRowUpdate}
-        />
+        {error && (
+          <p className="mb-3 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+            Could not load users: {error}
+          </p>
+        )}
+        {loading ? (
+          <p className="py-8 text-center text-sm text-ink-dim">Loading users…</p>
+        ) : (
+          <DataTable
+            title="User List"
+            columns={columns}
+            data={filtered}
+            filterSlot={roleSlot}
+            toolbarActions={addUserBtn}
+            onRowUpdate={handleRowUpdate}
+          />
+        )}
       </div>
 
       {/* Edit modal */}
