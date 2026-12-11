@@ -43,3 +43,7 @@ html, body {
     scroll-behavior: auto !important;
   }
 }
+
+/* reCAPTCHA v3 runs invisibly; its floating badge is hidden and the notice
+   Google's terms require is shown under the sign-in card instead */
+.grecaptcha-badge { visibility: hidden; }

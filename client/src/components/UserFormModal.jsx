@@ -1,8 +1,8 @@
 import { useState, useEffect } from 'react'
 import { X } from 'lucide-react'
+import { ALL_ROLES, ROLES } from '../constants/roles'
 
 const TITLES = ['--Select Title--', 'Mr.', 'Mrs.', 'Ms.', 'Dr.', 'Er.']
-const ROLES  = ['Nodal Officer', 'Site Officer']
 
 function Field({ label, required, children }) {
   return (
@@ -23,12 +23,13 @@ const selectCls =
   'h-9 w-full rounded border border-ink/15 bg-white px-3 text-sm text-ink focus:border-seal focus:outline-none focus:ring-1 focus:ring-seal/40 cursor-pointer'
 
 // ── Edit User Modal ────────────────────────────────────────────
-export function EditUserModal({ user, onClose, onSave }) {
+export function EditUserModal({ user, isSelf = false, onClose, onSave }) {
   const [form, setForm] = useState({
     userName:    user?.userName    ?? '',
     designation: user?.designation ?? '',
     email:       user?.email       ?? '',
     phone:       user?.phone       ?? '',
+    role:        user?.role        ?? ROLES.NODAL_OFFICER,
   })
 
   useEffect(() => {
@@ -37,6 +38,7 @@ export function EditUserModal({ user, onClose, onSave }) {
       designation: user?.designation ?? '',
       email:       user?.email       ?? '',
       phone:       user?.phone       ?? '',
+      role:        user?.role        ?? ROLES.NODAL_OFFICER,
     })
   }, [user])
 
@@ -66,6 +68,11 @@ export function EditUserModal({ user, onClose, onSave }) {
           <Field label="Mobile Number" required>
             <input value={form.phone} onChange={set('phone')} required className={inputCls} />
           </Field>
+          <Field label="Role" required>
+            <select value={form.role} onChange={set('role')} disabled={isSelf} className={selectCls}>
+              {ALL_ROLES.map((r) => <option key={r}>{r}</option>)}
+            </select>
+          </Field>
         </div>
         <ModalFooter onClose={onClose} submitLabel="Update" />
       </form>
@@ -79,7 +86,7 @@ export function AddUserModal({ onClose, onSave }) {
     title:       '',
     userName:    '',
     designation: '',
-    role:        'Nodal Officer',
+    role:        ROLES.NODAL_OFFICER,
     email:       '',
     phone:       '',
   })
@@ -110,7 +117,7 @@ export function AddUserModal({ onClose, onSave }) {
           </Field>
           <Field label="Role" required>
             <select value={form.role} onChange={set('role')} className={selectCls}>
-              {ROLES.map((r) => <option key={r}>{r}</option>)}
+              {ALL_ROLES.map((r) => <option key={r}>{r}</option>)}
             </select>
           </Field>
           <Field label="Email" required>

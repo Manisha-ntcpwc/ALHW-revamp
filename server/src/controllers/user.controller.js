@@ -1,13 +1,16 @@
+const crypto = require('crypto')
 const { User } = require('../models')
+const { ALL_ROLES, ROLES } = require('../constants/roles')
+const { issuePasswordReset } = require('../services/passwordReset.service')
+const { revokeUserSessions } = require('../services/session.service')
+const { badRequest, conflict, notFound } = require('../utils/httpError')
+const { pick, requireString, parseId, checkPhone } = require('../utils/validate')
 
-// New accounts get this temporary password (same as the seeded accounts);
-// there's no email/SMS delivery yet, so the admin shares it out of band and
-// the user is expected to change it after first sign-in.
-const DEFAULT_PASSWORD = 'Welcome@123'
+const EDITABLE = ['title', 'userName', 'designation', 'email', 'phone', 'role']
 
 // Login IDs follow ALHW_NN, but NN isn't tied to the row id (legacy/seeded
-// users have arbitrary numbers) — so the next one is the highest existing
-// numeric suffix + 1, not derived from the new row's id.
+// users have arbitrary numbers), so the next one is the highest numeric
+// suffix + 1.
 async function nextLoginId() {
   const users = await User.findAll({ attributes: ['loginId'] })
   const max = users.reduce((m, u) => {
@@ -18,91 +21,113 @@ async function nextLoginId() {
   return `ALHW_${String(max + 1).padStart(2, '0')}`
 }
 
-exports.listUsers = async (req, res) => {
-  const users = await User.findAll({ order: [['id', 'ASC']] })
-  res.json(users)
+function checkRole(role) {
+  if (role !== undefined && !ALL_ROLES.includes(role)) throw badRequest(`Role must be one of: ${ALL_ROLES.join(', ')}`)
 }
 
-exports.createUser = async (req, res) => {
-  const { title, userName, designation, role, email, phone } = req.body
-
-  if (!userName || !email || !role) {
-    return res.status(400).json({ error: 'userName, email and role are required' })
-  }
-
+async function ensureEmailFree(email, exceptId) {
   const existing = await User.findOne({ where: { email } })
-  if (existing) {
-    return res.status(409).json({ error: 'A user with this email already exists' })
-  }
+  if (existing && existing.id !== exceptId) throw conflict('A user with this email already exists')
+}
 
-  const fullName = title ? `${title} ${userName}`.trim() : userName.trim()
+async function findUser(id) {
+  const user = await User.findByPk(parseId(id, 'user id'))
+  if (!user) throw notFound('User not found')
+  return user
+}
+
+// A Super Admin cannot demote or deactivate themselves, so the portal always
+// keeps at least one
+function guardSelf(req, user, { role, active }) {
+  if (user.id !== req.user.id) return
+  if (role !== undefined && role !== ROLES.SUPER_ADMIN) throw badRequest('You cannot change your own role')
+  if (active === false) throw badRequest('You cannot deactivate your own account')
+}
+
+exports.listUsers = async (req, res) => {
+  const users = await User.findAll({ order: [['id', 'ASC']] })
+  res.json(users.map((u) => u.toPublic()))
+}
+
+// New accounts get an unguessable random password and an emailed link to set
+// their own; nobody (the Super Admin included) ever knows it.
+exports.createUser = async (req, res) => {
+  const data = pick(req.body, EDITABLE)
+  requireString(data.userName, 'Name')
+  requireString(data.email, 'Email')
+  requireString(data.role, 'Role')
+  checkRole(data.role)
+  checkPhone(data.phone)
+  await ensureEmailFree(data.email)
 
   let user
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
       user = await User.create({
+        ...data,
         loginId: await nextLoginId(),
-        password: DEFAULT_PASSWORD,
-        userName: fullName,
-        designation,
-        role,
-        email,
-        phone,
+        password: crypto.randomBytes(24).toString('base64url'),
         active: true,
       })
       break
     } catch (err) {
-      // email uniqueness was already checked above, so a unique-constraint
-      // error here means another request grabbed the same next loginId —
-      // recompute and retry (rare race, not worth a DB-level lock for this
-      // table's traffic).
+      // Email was checked above, so a unique-constraint error here means
+      // another request took the same login ID: recompute and retry
       if (err.name !== 'SequelizeUniqueConstraintError' || attempt === 2) throw err
     }
   }
 
-  const { password: _password, ...safeUser } = user.toJSON()
-  res.status(201).json(safeUser)
+  let inviteSent = false
+  try {
+    inviteSent = await issuePasswordReset(user)
+  } catch (err) {
+    console.error('[users] could not email the set-password link:', err.message)
+  }
+
+  res.status(201).json({ ...user.toPublic(), inviteSent })
 }
 
 exports.updateUser = async (req, res) => {
-  const { id } = req.params
-  const user = await User.findByPk(id)
-  if (!user) return res.status(404).json({ error: 'User not found' })
-
-  const { userName, designation, email, phone, role, active } = req.body
-
-  if (email && email !== user.email) {
-    const existing = await User.findOne({ where: { email } })
-    if (existing) {
-      return res.status(409).json({ error: 'A user with this email already exists' })
-    }
+  const user = await findUser(req.params.id)
+  const changes = pick(req.body, EDITABLE)
+  if (changes.userName !== undefined) requireString(changes.userName, 'Name')
+  if (changes.email !== undefined) {
+    requireString(changes.email, 'Email')
+    await ensureEmailFree(changes.email, user.id)
   }
+  checkRole(changes.role)
+  checkPhone(changes.phone)
+  guardSelf(req, user, changes)
 
-  await user.update({
-    ...(userName !== undefined ? { userName } : {}),
-    ...(designation !== undefined ? { designation } : {}),
-    ...(email !== undefined ? { email } : {}),
-    ...(phone !== undefined ? { phone } : {}),
-    ...(role !== undefined ? { role } : {}),
-    ...(active !== undefined ? { active } : {}),
-  })
+  const roleChanged = changes.role !== undefined && changes.role !== user.role
+  await user.update(changes)
+  // A new role must not keep working under the old one's open sessions
+  if (roleChanged) await revokeUserSessions(user.id, 'role_changed')
 
-  res.json(user)
+  res.json(user.toPublic())
 }
 
 exports.setUserStatus = async (req, res) => {
-  const { id } = req.params
-  const { active } = req.body
+  const { active } = req.body ?? {}
+  if (typeof active !== 'boolean') throw badRequest('active must be true or false')
 
-  if (typeof active !== 'boolean') {
-    return res.status(400).json({ error: 'active must be a boolean' })
-  }
+  const user = await findUser(req.params.id)
+  guardSelf(req, user, { active })
 
-  const user = await User.findByPk(id)
-  if (!user) return res.status(404).json({ error: 'User not found' })
+  await user.update({ active })
+  if (!active) await revokeUserSessions(user.id, 'deactivated')
 
-  user.active = active
-  await user.save()
+  res.json(user.toPublic())
+}
 
-  res.json(user)
+exports.sendResetLink = async (req, res) => {
+  const user = await findUser(req.params.id)
+  if (!user.active) throw badRequest('Activate the account before sending a reset link')
+  const sent = await issuePasswordReset(user)
+  res.json({
+    sent,
+    message: sent
+      ? `A password reset link has been emailed to ${user.email}.`
+      : 'A reset link was created, but email is turned off on this server, so nothing was sent.',
+  })
 }

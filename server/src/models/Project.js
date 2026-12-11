@@ -1,0 +1,86 @@
+const { DataTypes } = require('sequelize')
+const sequelize = require('../config/database')
+const { PROJECT_STAGES, CRITICALITY_LEVELS, PROJECT_STATUS } = require('../constants/projects')
+
+const percent = (field) => ({
+  type: DataTypes.INTEGER,
+  allowNull: true,
+  field,
+  validate: { min: 0, max: 100 },
+})
+
+const Project = sequelize.define(
+  'Project',
+  {
+    id: {
+      type: DataTypes.INTEGER,
+      primaryKey: true,
+      autoIncrement: true,
+    },
+    projectCode: {
+      type: DataTypes.STRING(20),
+      allowNull: false,
+      unique: true,
+      field: 'project_code',
+    },
+    name: {
+      type: DataTypes.STRING(500),
+      allowNull: false,
+      validate: { notEmpty: { msg: 'Project name is required' } },
+    },
+    // Rupees crore
+    cost: {
+      type: DataTypes.DECIMAL(12, 2),
+      allowNull: false,
+      validate: { min: { args: [0], msg: 'Cost cannot be negative' } },
+      get() {
+        const value = this.getDataValue('cost')
+        return value === null || value === undefined ? value : Number(value)
+      },
+    },
+    stage: {
+      type: DataTypes.STRING(40),
+      allowNull: false,
+      validate: { isIn: { args: [PROJECT_STAGES], msg: 'Unknown project stage' } },
+    },
+    criticality: {
+      type: DataTypes.STRING(40),
+      allowNull: false,
+      defaultValue: 'Not Available',
+      validate: { isIn: { args: [CRITICALITY_LEVELS], msg: 'Unknown criticality' } },
+    },
+    location: {
+      type: DataTypes.STRING(150),
+      allowNull: true,
+    },
+    physicalProgress: percent('physical_progress'),
+    financialProgress: percent('financial_progress'),
+    targetCompletionDate: {
+      type: DataTypes.DATEONLY,
+      allowNull: true,
+      field: 'target_completion_date',
+    },
+    remarks: {
+      type: DataTypes.STRING(1000),
+      allowNull: true,
+    },
+    status: {
+      type: DataTypes.STRING(20),
+      allowNull: false,
+      defaultValue: PROJECT_STATUS.ACTIVE,
+      validate: { isIn: [Object.values(PROJECT_STATUS)] },
+    },
+    updatedBy: {
+      type: DataTypes.INTEGER,
+      allowNull: true,
+      field: 'updated_by',
+    },
+  },
+  {
+    tableName: 'projects',
+    underscored: true,
+    timestamps: true,
+  }
+)
+
+module.exports = Project
