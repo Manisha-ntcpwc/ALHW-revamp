@@ -1,15 +1,4 @@
 services:
-  postgres:
-    image: postgres:16-alpine
-    environment:
-      POSTGRES_DB: alhw_revamp
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-    ports:
-      - "5450:5432"
-    volumes:
-      - alhw-pg-data:/var/lib/postgresql/data
-
   server:
     build:
       context: ./server
@@ -17,14 +6,10 @@ services:
     env_file:
       - ./server/.env
     environment:
-      DB_HOST: postgres
-      DB_PORT: 5432
-      DB_NAME: alhw_revamp
-      DB_USER: postgres
-      DB_PASSWORD: postgres
-      DB_SSL: "false"
-    depends_on:
-      - postgres
+      DB_DIALECT: mssql
+      DB_HOST: host.docker.internal
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     ports:
       - "5000:5000"
 
@@ -36,6 +21,3 @@ services:
       - server
     ports:
       - "8080:80"
-
-volumes:
-  alhw-pg-data:

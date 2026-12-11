@@ -1,22 +1,28 @@
 const { Sequelize } = require('sequelize')
 require('dotenv').config()
 
-const common = {
-  dialect: 'postgres',
-  logging: false,
-  dialectOptions:
-    process.env.DB_SSL === 'true'
-      ? { ssl: { require: true, rejectUnauthorized: false } }
-      : {},
-}
+// DB_DIALECT=mssql for SQL Server; defaults to postgres (Railway).
+const dialect = process.env.DB_DIALECT === 'mssql' ? 'mssql' : 'postgres'
 
-// Railway's Postgres plugin hands the app a single DATABASE_URL; fall back
-// to discrete host/user/etc vars for anywhere that's set up that way instead.
+const dialectOptions =
+  dialect === 'mssql'
+    ? {
+        options: {
+          encrypt: true,
+          trustServerCertificate: process.env.DB_TRUST_SERVER_CERT === 'true',
+        },
+      }
+    : process.env.DB_SSL === 'true'
+      ? { ssl: { require: true, rejectUnauthorized: false } }
+      : {}
+
+const common = { dialect, dialectOptions, logging: false }
+
 const sequelize = process.env.DATABASE_URL
   ? new Sequelize(process.env.DATABASE_URL, common)
   : new Sequelize(process.env.DB_NAME, process.env.DB_USER, process.env.DB_PASSWORD, {
       host: process.env.DB_HOST,
-      port: Number(process.env.DB_PORT) || 5432,
+      port: Number(process.env.DB_PORT) || (dialect === 'mssql' ? 1433 : 5432),
       ...common,
     })
 
