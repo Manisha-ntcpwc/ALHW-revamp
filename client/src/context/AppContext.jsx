@@ -1,5 +1,4 @@
 import { useState, useEffect, useRef } from 'react'
-import { useNavigate } from 'react-router-dom'
 import { AppContext } from './AppContextBase'
 
 export function AppProvider({ children }) {
@@ -12,13 +11,8 @@ export function AppProvider({ children }) {
   const [lang, setLangState] = useState(
     () => localStorage.getItem('a11y-lang') || 'en'
   )
-  const [isLoggedIn, setIsLoggedIn] = useState(() => sessionStorage.getItem('alhw-auth') === '1')
-  const [currentUser, setCurrentUser] = useState(() => {
-    try { return JSON.parse(sessionStorage.getItem('alhw-user') || 'null') } catch { return null }
-  })
   const [speaking, setSpeaking] = useState(false)
   const speakingRef = useRef(false)
-  const navigate = useNavigate()
 
   useEffect(() => {
     const sizes = ['100%', '112.5%', '125%']
@@ -44,23 +38,6 @@ export function AppProvider({ children }) {
   const setTheme = (val) => setThemeState(val)
   const setLang = (val) => setLangState(val)
 
-  const login = (user) => {
-    sessionStorage.setItem('alhw-auth', '1')
-    sessionStorage.setItem('alhw-user', JSON.stringify(user))
-    setCurrentUser(user)
-    setIsLoggedIn(true)
-    navigate('/', { replace: true })
-  }
-
-  const logout = () => {
-    sessionStorage.removeItem('alhw-auth')
-    sessionStorage.removeItem('alhw-user')
-    setCurrentUser(null)
-    setIsLoggedIn(false)
-    window.speechSynthesis?.cancel()
-    navigate('/login', { replace: true })
-  }
-
   const toggleTTS = () => {
     if (!window.speechSynthesis) return
     if (speakingRef.current) {
@@ -82,7 +59,7 @@ export function AppProvider({ children }) {
   }
 
   return (
-    <AppContext.Provider value={{ textSize, setTextSize, theme, setTheme, lang, setLang, speaking, toggleTTS, isLoggedIn, currentUser, login, logout }}>
+    <AppContext.Provider value={{ textSize, setTextSize, theme, setTheme, lang, setLang, speaking, toggleTTS }}>
       {children}
     </AppContext.Provider>
   )
