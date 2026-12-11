@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Eye, EyeOff, LogIn, User, Lock, AlertCircle } from 'lucide-react'
+import { login as loginRequest } from '../api/auth'
 
 export default function LoginPage({ onLogin }) {
   const [loginId,   setLoginId]   = useState('')
@@ -8,7 +9,7 @@ export default function LoginPage({ onLogin }) {
   const [error,     setError]     = useState('')
   const [loading,   setLoading]   = useState(false)
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault()
     setError('')
 
@@ -18,11 +19,14 @@ export default function LoginPage({ onLogin }) {
     }
 
     setLoading(true)
-    // Simulate auth — accept any non-empty credentials
-    setTimeout(() => {
+    try {
+      const user = await loginRequest(loginId.trim(), password)
+      onLogin(user)
+    } catch (err) {
+      setError(err.message)
+    } finally {
       setLoading(false)
-      onLogin({ loginId })
-    }, 800)
+    }
   }
 
   return (

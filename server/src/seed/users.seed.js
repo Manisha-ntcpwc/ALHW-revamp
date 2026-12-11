@@ -1,4 +1,8 @@
-module.exports = [
+// All seeded accounts share this password — it's a dev/demo fixture, not a
+// real credential, so it's fine to hardcode here and hash on insert.
+const SEED_PASSWORD = 'Welcome@123'
+
+const users = [
   { loginId: 'ALHW_23', userName: 'A. Babu', designation: 'Asst. Engineer (Haddo/Aberdeen Jetty)', role: 'Nodal Officer', email: 'aloganathanbabu@gmail.com', phone: '9444238687', active: true },
   { loginId: 'ALHW_20', userName: 'A. Kuppusamy', designation: 'Executive Engineer (CSWD)', role: 'Nodal Officer', email: 'dcemechahw@and.nic.in', phone: '9474224517', active: true },
   { loginId: 'ALHW_44', userName: 'A. N. Raveendran', designation: 'Junior Engineer (Civil)', role: 'Site Officer', email: 'jecalhw-hb@mospi.gov.in', phone: '9434277880', active: true },
@@ -20,3 +24,5 @@ module.exports = [
   { loginId: 'ALHW_15', userName: 'S. Venkataraman', designation: 'Asst. Engineer (Civil)', role: 'Site Officer', email: 'svenkat@gov.in', phone: '9476089900', active: true },
   { loginId: 'ALHW_02', userName: 'T. Ramachandran', designation: 'Chief Engineer', role: 'Nodal Officer', email: 'cealhw@and.nic.in', phone: '9434200001', active: true },
 ]
+
+module.exports = users.map((u) => ({ ...u, password: SEED_PASSWORD }))

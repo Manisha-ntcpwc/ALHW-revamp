@@ -4,6 +4,7 @@ const helmet = require('helmet')
 const morgan = require('morgan')
 const healthRoutes = require('./routes/health.routes')
 const userRoutes = require('./routes/user.routes')
+const authRoutes = require('./routes/auth.routes')
 
 const app = express()
 
@@ -14,6 +15,7 @@ app.use(express.json())
 
 app.use('/api', healthRoutes)
 app.use('/api/users', userRoutes)
+app.use('/api/auth', authRoutes)
 
 // eslint-disable-next-line no-unused-vars
 app.use((err, req, res, next) => {

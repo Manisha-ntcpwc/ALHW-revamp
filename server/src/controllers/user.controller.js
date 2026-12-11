@@ -1,5 +1,10 @@
 const { User } = require('../models')
 
+// New accounts get this temporary password (same as the seeded accounts);
+// there's no email/SMS delivery yet, so the admin shares it out of band and
+// the user is expected to change it after first sign-in.
+const DEFAULT_PASSWORD = 'Welcome@123'
+
 // Login IDs follow ALHW_NN, but NN isn't tied to the row id (legacy/seeded
 // users have arbitrary numbers) — so the next one is the highest existing
 // numeric suffix + 1, not derived from the new row's id.
@@ -37,6 +42,7 @@ exports.createUser = async (req, res) => {
     try {
       user = await User.create({
         loginId: await nextLoginId(),
+        password: DEFAULT_PASSWORD,
         userName: fullName,
         designation,
         role,
@@ -54,7 +60,8 @@ exports.createUser = async (req, res) => {
     }
   }
 
-  res.status(201).json(user)
+  const { password: _password, ...safeUser } = user.toJSON()
+  res.status(201).json(safeUser)
 }
 
 exports.updateUser = async (req, res) => {

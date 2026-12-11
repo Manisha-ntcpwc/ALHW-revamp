@@ -1,4 +1,5 @@
 const { DataTypes } = require('sequelize')
+const bcrypt = require('bcryptjs')
 const sequelize = require('../config/database')
 
 const User = sequelize.define(
@@ -13,6 +14,10 @@ const User = sequelize.define(
       type: DataTypes.STRING(20),
       unique: true,
       field: 'login_id',
+    },
+    password: {
+      type: DataTypes.STRING(100),
+      allowNull: false,
     },
     title: {
       type: DataTypes.STRING(10),
@@ -52,7 +57,24 @@ const User = sequelize.define(
     tableName: 'users',
     underscored: true,
     timestamps: true,
+    defaultScope: {
+      attributes: { exclude: ['password'] },
+    },
+    scopes: {
+      withPassword: { attributes: {} },
+    },
+    hooks: {
+      beforeSave: async (user) => {
+        if (user.changed('password')) {
+          user.password = await bcrypt.hash(user.password, 10)
+        }
+      },
+    },
   }
 )
+
+User.prototype.checkPassword = function (plain) {
+  return bcrypt.compare(plain, this.password)
+}
 
 module.exports = User
