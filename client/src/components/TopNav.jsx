@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useState, useRef, useEffect } from 'react'
+import { useNavigate, useLocation } from 'react-router-dom'
 import {
   Menu, X,
-  UserCircle2, ChevronDown,
+  UserCircle2, ChevronDown, LogOut,
   LayoutDashboard, Users, Boxes, FolderKanban,
   ListChecks, FilePlus2, ClipboardList,
   Sun, Moon, Volume2, VolumeX,
@@ -10,29 +11,40 @@ import { useApp } from '../context/useApp'
 import { t } from '../data/i18n'
 
 const NAV_CONFIG = [
-  { key: 'dashboard', i18nKey: 'dashboard',        icon: LayoutDashboard, page: 'dashboard' },
+  { key: 'dashboard', i18nKey: 'dashboard',        icon: LayoutDashboard, to: '/' },
   {
-    key: 'users', i18nKey: 'userManagement', icon: Users, page: 'users',
-    children: [{ key: 'user-list', i18nKey: 'userList', icon: ListChecks, page: 'users' }],
+    key: 'users', i18nKey: 'userManagement', icon: Users, to: '/users',
+    children: [{ key: 'user-list', i18nKey: 'userList', icon: ListChecks, to: '/users' }],
   },
   {
-    key: 'modules', i18nKey: 'moduleManagement', icon: Boxes, page: 'modules',
-    children: [{ key: 'request-modules', i18nKey: 'requestModules', icon: FilePlus2, page: 'modules' }],
+    key: 'modules', i18nKey: 'moduleManagement', icon: Boxes, to: '/modules',
+    children: [{ key: 'request-modules', i18nKey: 'requestModules', icon: FilePlus2, to: '/modules' }],
   },
   {
-    key: 'projects', i18nKey: 'projectManagement', icon: FolderKanban, page: 'projects',
-    children: [{ key: 'project-list', i18nKey: 'projectList', icon: ClipboardList, page: 'projects' }],
+    key: 'projects', i18nKey: 'projectManagement', icon: FolderKanban, to: '/projects',
+    children: [{ key: 'project-list', i18nKey: 'projectList', icon: ClipboardList, to: '/projects' }],
   },
 ]
 
 const TEXT_LABELS = ['A', 'A+', 'A++']
 
 export default function TopNav({ onToggleSidebar }) {
-  const { lang, setLang, theme, setTheme, textSize, setTextSize, speaking, toggleTTS, page, setPage } = useApp()
-  const [openKey,      setOpenKey]      = useState(null)
+  const { lang, setLang, theme, setTheme, textSize, setTextSize, speaking, toggleTTS, currentUser, logout } = useApp()
+  const [openKey,       setOpenKey]       = useState(null)
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
+  const [userMenuOpen,  setUserMenuOpen]  = useState(false)
+  const userMenuRef = useRef(null)
+  const navigate = useNavigate()
+  const location = useLocation()
 
-  const navigate = (p) => { setPage(p); setOpenKey(null); setMobileNavOpen(false) }
+  useEffect(() => {
+    const handler = (e) => { if (userMenuRef.current && !userMenuRef.current.contains(e.target)) setUserMenuOpen(false) }
+    document.addEventListener('mousedown', handler)
+    return () => document.removeEventListener('mousedown', handler)
+  }, [])
+
+  const goTo = (to) => { navigate(to); setOpenKey(null); setMobileNavOpen(false) }
+  const isActive = (to) => to === '/' ? location.pathname === '/' : location.pathname.startsWith(to)
 
   return (
     <header
@@ -85,9 +97,9 @@ export default function TopNav({ onToggleSidebar }) {
         {/* Center: desktop nav */}
         <nav className="hidden justify-self-center lg:block">
           <ul className="flex flex-wrap items-stretch">
-            {NAV_CONFIG.map(({ key, i18nKey, icon: Icon, children, page: navPage }) => {
+            {NAV_CONFIG.map(({ key, i18nKey, icon: Icon, children, to }) => {
               const label       = t(lang, i18nKey)
-              const isActive    = page === navPage
+              const active      = isActive(to)
               const hasChildren = Boolean(children?.length)
               const isOpen      = openKey === key
 
@@ -99,10 +111,10 @@ export default function TopNav({ onToggleSidebar }) {
                   onMouseLeave={() => hasChildren && setOpenKey(null)}
                 >
                   <button
-                    onClick={() => { setPage(navPage); if (hasChildren) setOpenKey((k) => k === key ? null : key) }}
+                    onClick={() => { goTo(to); if (hasChildren) setOpenKey((k) => k === key ? null : key) }}
                     aria-expanded={hasChildren ? isOpen : undefined}
                     className={`flex items-center gap-1.5 border-b-2 px-3 py-2.5 text-sm transition-colors ${
-                      isActive
+                      active
                         ? 'border-brass-light font-semibold text-cream'
                         : 'border-transparent text-cream-dim hover:border-cream/30 hover:text-cream'
                     }`}
@@ -124,9 +136,9 @@ export default function TopNav({ onToggleSidebar }) {
                         return (
                           <li key={child.key}>
                             <button
-                              onClick={() => navigate(child.page)}
+                              onClick={() => goTo(child.to)}
                               className={`flex w-full items-center gap-2.5 px-4 py-2 text-left text-sm transition-colors ${
-                                page === child.page ? 'font-medium text-cream' : 'text-cream-dim hover:bg-cream/5 hover:text-cream'
+                                isActive(child.to) ? 'font-medium text-cream' : 'text-cream-dim hover:bg-cream/5 hover:text-cream'
                               }`}
                             >
                               <ChildIcon size={14} strokeWidth={1.8} className="shrink-0" />
@@ -196,12 +208,40 @@ export default function TopNav({ onToggleSidebar }) {
 
           <span className="mx-1 h-4 w-px bg-cream/20" aria-hidden="true" />
 
-          {/* User */}
-          <button className="flex items-center gap-1.5 rounded px-1.5 py-1 transition-colors hover:bg-cream/8 hover:text-cream sm:px-2">
-            <UserCircle2 size={18} strokeWidth={1.6} />
-            <span className="hidden text-sm font-medium text-cream md:inline">Senior Officer</span>
-            <ChevronDown size={13} strokeWidth={1.8} className="hidden sm:block" />
-          </button>
+          {/* User dropdown */}
+          <div className="relative" ref={userMenuRef}>
+            <button
+              onClick={() => setUserMenuOpen((v) => !v)}
+              className="flex items-center gap-1.5 rounded px-1.5 py-1 transition-colors hover:bg-cream/8 hover:text-cream sm:px-2"
+            >
+              <UserCircle2 size={18} strokeWidth={1.6} />
+              <span className="hidden text-sm font-medium text-cream md:inline">
+                {currentUser?.loginId ?? 'Officer'}
+              </span>
+              <ChevronDown
+                size={13} strokeWidth={1.8}
+                className={`hidden transition-transform duration-150 sm:block ${userMenuOpen ? 'rotate-180' : ''}`}
+              />
+            </button>
+            {userMenuOpen && (
+              <div
+                className="absolute right-0 top-full z-50 mt-1.5 min-w-[160px] overflow-hidden rounded-md shadow-lg"
+                style={{ background: 'var(--color-brown-deep)', border: '1px solid rgba(223,240,247,0.1)' }}
+              >
+                <div className="border-b border-cream/10 px-4 py-2.5">
+                  <p className="text-xs font-semibold text-cream">{currentUser?.loginId ?? 'Officer'}</p>
+                  <p className="text-[10px] text-cream/50">Senior Officer</p>
+                </div>
+                <button
+                  onClick={() => { setUserMenuOpen(false); logout() }}
+                  className="flex w-full items-center gap-2.5 px-4 py-2.5 text-sm text-cream/70 transition-colors hover:bg-cream/8 hover:text-cream"
+                >
+                  <LogOut size={14} strokeWidth={1.8} />
+                  Sign Out
+                </button>
+              </div>
+            )}
+          </div>
 
           {/* Mobile nav toggle */}
           <button
@@ -221,12 +261,12 @@ export default function TopNav({ onToggleSidebar }) {
           style={{ background: 'var(--color-brown-deep)' }}
         >
           <ul>
-            {NAV_CONFIG.map(({ key, i18nKey, icon: Icon, page: navPage }) => (
+            {NAV_CONFIG.map(({ key, i18nKey, icon: Icon, to }) => (
               <li key={key}>
                 <button
-                  onClick={() => navigate(navPage)}
+                  onClick={() => goTo(to)}
                   className={`flex w-full items-center gap-3 rounded px-3 py-2.5 text-sm transition-colors ${
-                    page === navPage
+                    isActive(to)
                       ? 'bg-cream/10 font-semibold text-cream'
                       : 'text-cream-dim hover:bg-cream/5 hover:text-cream'
                   }`}

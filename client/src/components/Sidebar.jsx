@@ -1,3 +1,4 @@
+import { NavLink } from 'react-router-dom'
 import {
   UserCircle2,
   LayoutDashboard,
@@ -10,17 +11,15 @@ import { useApp } from '../context/useApp'
 import { t } from '../data/i18n'
 
 const NAV_CONFIG = [
-  { key: 'dashboard', i18nKey: 'dashboard',         icon: LayoutDashboard, page: 'dashboard' },
-  { key: 'users',     i18nKey: 'userManagement',    icon: Users,           page: 'users'     },
-  { key: 'modules',   i18nKey: 'moduleManagement',  icon: Boxes,           page: 'modules'   },
-  { key: 'projects',  i18nKey: 'projectManagement', icon: FolderKanban,    page: 'projects'  },
+  { key: 'dashboard', i18nKey: 'dashboard',         icon: LayoutDashboard, to: '/'         },
+  { key: 'users',     i18nKey: 'userManagement',    icon: Users,           to: '/users'    },
+  { key: 'modules',   i18nKey: 'moduleManagement',  icon: Boxes,           to: '/modules'  },
+  { key: 'projects',  i18nKey: 'projectManagement', icon: FolderKanban,    to: '/projects' },
 ]
 
 export default function Sidebar({ open = true, onClose }) {
-  const { lang, page, setPage } = useApp()
+  const { lang } = useApp()
 
-  // Mobile  → fixed overlay: translate in/out
-  // Desktop → static: w-64 (open) or w-0 (collapsed / fully hidden)
   return (
     <aside
       className={`
@@ -35,14 +34,11 @@ export default function Sidebar({ open = true, onClose }) {
         background: 'linear-gradient(180deg, var(--color-brown) 0%, var(--color-brown-soft) 100%)',
       }}
     >
-      {/* Inner container pinned to 16rem so content never reflows during animation */}
       <div className="flex h-full w-64 flex-col">
 
-        {/* Header */}
         <div className="flex shrink-0 items-center gap-3 border-b border-cream/10 px-5 py-5">
           <UserCircle2 size={28} strokeWidth={1.5} className="shrink-0 text-cream-dim" />
           <span className="text-sm font-medium text-cream">Hi, Senior Officer</span>
-          {/* Mobile close */}
           <button
             onClick={onClose}
             className="ml-auto rounded p-1 text-cream/50 transition-colors hover:bg-cream/10 hover:text-cream lg:hidden"
@@ -52,30 +48,34 @@ export default function Sidebar({ open = true, onClose }) {
           </button>
         </div>
 
-        {/* Nav */}
         <nav className="flex-1 overflow-y-auto py-3">
           <ul className="space-y-0.5 px-2">
-            {NAV_CONFIG.map(({ key, i18nKey, icon: Icon, page: navPage }) => {
-              const isActive = page === navPage
-              return (
-                <li key={key}>
-                  <button
-                    onClick={() => { setPage(navPage); onClose?.() }}
-                    className={`relative flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-left text-sm transition-colors ${
+            {NAV_CONFIG.map(({ key, i18nKey, icon: Icon, to }) => (
+              <li key={key}>
+                <NavLink
+                  to={to}
+                  end={to === '/'}
+                  onClick={onClose}
+                  className={({ isActive }) =>
+                    `relative flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-left text-sm transition-colors ${
                       isActive
                         ? 'bg-cream/10 font-semibold text-cream'
                         : 'text-cream-dim hover:bg-cream/5 hover:text-cream'
-                    }`}
-                  >
-                    {isActive && (
-                      <span className="absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-brass-light" />
-                    )}
-                    <Icon size={18} strokeWidth={isActive ? 2 : 1.8} className="shrink-0" />
-                    <span className="flex-1">{t(lang, i18nKey)}</span>
-                  </button>
-                </li>
-              )
-            })}
+                    }`
+                  }
+                >
+                  {({ isActive }) => (
+                    <>
+                      {isActive && (
+                        <span className="absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-brass-light" />
+                      )}
+                      <Icon size={18} strokeWidth={isActive ? 2 : 1.8} className="shrink-0" />
+                      <span className="flex-1">{t(lang, i18nKey)}</span>
+                    </>
+                  )}
+                </NavLink>
+              </li>
+            ))}
           </ul>
         </nav>
       </div>
