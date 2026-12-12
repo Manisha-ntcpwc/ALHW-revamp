@@ -35,7 +35,12 @@ export default function useRecaptcha() {
   return useCallback(async (action) => {
     if (!SITE_KEY) return ''
     await loadScript()
-    return window.grecaptcha.execute(SITE_KEY, { action })
+    try {
+      return await window.grecaptcha.execute(SITE_KEY, { action })
+    } catch (err) {
+      const detail = typeof err === 'string' ? err : err?.message
+      throw new Error(detail ? `Captcha check failed: ${detail}` : 'Captcha check failed. Please reload the page and try again.')
+    }
   }, [])
 }
 

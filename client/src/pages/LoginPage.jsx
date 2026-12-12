@@ -34,7 +34,7 @@ export default function LoginPage() {
       // On success the auth store changes and the router leaves this page
       await login({ identifier: identifier.trim(), password, captchaToken })
     } catch (err) {
-      setError(err.message)
+      setError(err?.message || 'Something went wrong. Please try again.')
       setPassword('')
       setSubmitting(false)
     }
