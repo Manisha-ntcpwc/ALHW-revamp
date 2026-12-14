@@ -1,12 +1,14 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { LogIn, User, Lock, Eye, EyeOff, Loader2 } from 'lucide-react'
+import { LogIn, User, Lock, Eye, EyeOff, Loader2, History } from 'lucide-react'
 import { login } from '../api/auth'
 import useRecaptcha from '../hooks/useRecaptcha'
 import { useAuthStore } from '../stores/useAuthStore'
 import AuthLayout from '../components/AuthLayout'
 import { Alert } from '../components/ui'
 import { authInputCls, primaryBg } from '../components/styles'
+import { PORTAL_NAME } from '../config/portal'
+import { formatDateTime } from '../lib/format'
 
 export default function LoginPage() {
   const notice = useAuthStore((s) => s.notice)
@@ -17,12 +19,15 @@ export default function LoginPage() {
   const [password, setPassword] = useState('')
   const [showPass, setShowPass] = useState(false)
   const [error, setError] = useState('')
+  // undefined: nothing to show; null: never reset; string: ISO time of the last reset
+  const [lastReset, setLastReset] = useState(undefined)
   const [submitting, setSubmitting] = useState(false)
 
   const handleSubmit = async (e) => {
     e.preventDefault()
     clearNotice()
     setError('')
+    setLastReset(undefined)
     if (!identifier.trim() || !password) {
       setError('Please enter both Login ID and Password.')
       return
@@ -35,6 +40,7 @@ export default function LoginPage() {
       await login({ identifier: identifier.trim(), password, captchaToken })
     } catch (err) {
       setError(err?.message || 'Something went wrong. Please try again.')
+      if (err?.details && 'lastPasswordResetAt' in err.details) setLastReset(err.details.lastPasswordResetAt)
       setPassword('')
       setSubmitting(false)
     }
@@ -44,7 +50,7 @@ export default function LoginPage() {
     <AuthLayout
       icon={LogIn}
       title="Sign In"
-      subtitle="ALHW Project Dashboard"
+      subtitle={PORTAL_NAME}
       footer={
         <p className="text-center text-[11px] text-black/70">
           For access issues contact{' '}
@@ -56,7 +62,20 @@ export default function LoginPage() {
     >
       <form onSubmit={handleSubmit} className="flex flex-col gap-5" noValidate>
         <Alert type="warning">{notice}</Alert>
-        <Alert type="error">{error}</Alert>
+        <Alert type="error">
+          {error && (
+            <>
+              {error}
+              {lastReset !== undefined && (
+                <span className="mt-1 block text-xs font-normal">
+                  <History size={12} strokeWidth={1.8} className="mr-1 inline-block align-[-2px]" aria-hidden="true" />
+                  Password last reset on:{' '}
+                  <strong className="font-semibold">{lastReset ? formatDateTime(lastReset) : 'Not reset since account creation'}</strong>
+                </span>
+              )}
+            </>
+          )}
+        </Alert>
 
         <div className="flex flex-col gap-1.5">
           <label htmlFor="identifier" className="text-xs font-semibold uppercase tracking-wide text-black">
@@ -102,7 +121,7 @@ export default function LoginPage() {
             </button>
           </div>
           <div className="text-right">
-            <Link to="/forgot-password" className="text-[11px] font-medium text-black/70 transition-colors hover:text-black hover:underline">
+            <Link to="/forgot-password" className="rounded px-1 py-0.5 text-xs font-semibold text-[#0b3d91] underline decoration-[#0b3d91]/40 underline-offset-2 transition-colors hover:bg-white/60 hover:text-[#062a66] hover:decoration-[#062a66] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0b3d91]">
               Forgot Password?
             </Link>
           </div>

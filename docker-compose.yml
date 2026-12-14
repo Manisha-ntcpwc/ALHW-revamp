@@ -8,6 +8,10 @@ services:
     environment:
       DB_DIALECT: mssql
       DB_HOST: host.docker.internal
+      UPLOAD_DIR: /app/uploads
+    volumes:
+      # Uploaded project files survive rebuilds
+      - uploads:/app/uploads
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:
@@ -21,3 +25,6 @@ services:
       - server
     ports:
       - "8080:80"
+
+volumes:
+  uploads:

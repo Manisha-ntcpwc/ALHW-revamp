@@ -1,56 +1,91 @@
-const { Project, DropRequest, User } = require('../models')
+const { Project, DropRequest } = require('../models')
 const { PROJECT_STATUS, DROP_REQUEST_STATUS } = require('../constants/projects')
 const { ROLES } = require('../constants/roles')
 const { badRequest, conflict, notFound } = require('../utils/httpError')
-const { pick, parseId, requireString } = require('../utils/validate')
+const {
+  parseId,
+  requireString,
+  optionalDate,
+  optionalNumber,
+  optionalText,
+  checkOrder,
+  notFuture,
+} = require('../utils/validate')
+const { userSummary, pendingRequest, findProject, findEditableProject, toResponse } = require('../services/project.service')
+const { checkMasterValues } = require('../services/master.service')
 
-const EDITABLE = [
-  'name',
-  'cost',
-  'stage',
-  'criticality',
-  'location',
-  'physicalProgress',
-  'financialProgress',
-  'targetCompletionDate',
-  'remarks',
-]
-
-const userSummary = { model: User, attributes: ['id', 'loginId', 'userName', 'role'] }
-
-const pendingRequest = {
-  model: DropRequest,
-  as: 'dropRequests',
-  where: { status: DROP_REQUEST_STATUS.PENDING },
-  required: false,
-  attributes: ['id', 'status', 'createdAt', 'requestedBy'],
+// Optional text columns of the Project Details form, with their length limits
+const TEXT_FIELDS = {
+  location: ['Location', 150],
+  remarks: ['Remarks', 1000],
+  referenceNumber: ['Project Reference Number', 100],
+  brief: ['Project Brief', 2000],
+  scope: ['Project Scope', 2000],
+  fundingCategory: ['Funding Agency Category', 100],
+  fundingAgency: ['Funding Agency', 200],
+  plan: ['Plan', 50],
+  division: ['Division', 100],
+  department: ['Department', 100],
+  islandGroup: ['Island Group', 50],
+  island: ['Island', 100],
 }
 
-async function findProject(id) {
-  const project = await Project.findByPk(parseId(id, 'project id'), {
-    include: [pendingRequest, { ...userSummary, as: 'editor' }],
-  })
-  if (!project) throw notFound('Project not found')
-  return project
+const NUMBER_FIELDS = {
+  physicalProgress: ['Physical Progress', { min: 0, max: 100 }],
+  financialProgress: ['Financial Progress', { min: 0, max: 100 }],
+  latitude: ['Latitude', { min: -90, max: 90 }],
+  longitude: ['Longitude', { min: -180, max: 180 }],
+  tenderCalls: ['Number of Tender Calls', { min: 0, max: 1000, integer: true }],
+  awardedCost: ['Awarded Cost', { min: 0 }],
+  closureCost: ['Closure Cost', { min: 0 }],
 }
 
-function toResponse(project) {
-  const { dropRequests = [], ...rest } = project.get({ plain: true })
-  return { ...rest, pendingDropRequest: dropRequests[0] ?? null }
+const DATE_FIELDS = {
+  targetCompletionDate: 'Target Completion Date',
+  expectedStartDate: 'Expected Start Date',
+  expectedEndDate: 'Expected End Date',
+  actualCompletionDate: 'Actual Completion Date',
 }
 
-function normaliseNumbers(changes) {
-  for (const key of ['cost', 'physicalProgress', 'financialProgress']) {
-    if (changes[key] === '' || changes[key] === null) {
-      changes[key] = key === 'cost' ? undefined : null
-    } else if (changes[key] !== undefined) {
-      const n = Number(changes[key])
-      if (!Number.isFinite(n)) throw badRequest(`${key} must be a number`)
-      changes[key] = key === 'cost' ? n : Math.round(n)
-    }
+// The changes a request may make, cleaned and checked. Keys that are absent
+// stay as they are; an empty value clears an optional field.
+function cleanChanges(body = {}) {
+  const changes = {}
+  if (body.name !== undefined) changes.name = requireString(body.name, 'Project name')
+  if (body.cost !== undefined && body.cost !== '' && body.cost !== null) {
+    changes.cost = optionalNumber(body.cost, 'Project Cost', { min: 0 })
   }
-  if (changes.targetCompletionDate === '') changes.targetCompletionDate = null
+  for (const key of ['stage', 'criticality']) {
+    if (body[key] !== undefined) changes[key] = body[key]
+  }
+  for (const [key, [label, max]] of Object.entries(TEXT_FIELDS)) {
+    const value = optionalText(body[key], label, max)
+    if (value !== undefined) changes[key] = value
+  }
+  for (const [key, [label, limits]] of Object.entries(NUMBER_FIELDS)) {
+    const value = optionalNumber(body[key], label, limits)
+    if (value !== undefined) changes[key] = value
+  }
+  for (const key of ['physicalProgress', 'financialProgress']) {
+    if (typeof changes[key] === 'number') changes[key] = Math.round(changes[key])
+  }
+  for (const [key, label] of Object.entries(DATE_FIELDS)) {
+    const value = optionalDate(body[key], label)
+    if (value !== undefined) changes[key] = value
+  }
+  notFuture(changes.actualCompletionDate, 'Actual Completion Date')
   return changes
+}
+
+// What a stage needs before a project may enter it
+function checkStageEntry(project, merged) {
+  if (merged.stage === project.stage) return
+  if (merged.stage === 'Under Implementation' && !(merged.awardedCost > 0)) {
+    throw badRequest('Enter the awarded cost before moving the project to implementation')
+  }
+  if (merged.stage === 'Project Completed' && (!merged.actualCompletionDate || !(merged.closureCost > 0))) {
+    throw badRequest('Enter the actual completion date and the closure cost before completing the project')
+  }
 }
 
 exports.listProjects = async (req, res) => {
@@ -66,11 +101,20 @@ exports.getProject = async (req, res) => {
 }
 
 exports.updateProject = async (req, res) => {
-  const project = await findProject(req.params.id)
-  if (project.status === PROJECT_STATUS.DROPPED) throw conflict('A dropped project cannot be edited')
+  const project = await findEditableProject(req.params.id)
+  const changes = cleanChanges(req.body)
+  await checkMasterValues([
+    [changes.fundingCategory, 'fundingCategories', 'Funding Agency Category'],
+    [changes.plan, 'plans', 'Plan'],
+    [changes.division, 'divisions', 'Division'],
+    [changes.department, 'departments', 'Department'],
+    [changes.islandGroup, 'islandGroups', 'Island Group'],
+    [changes.island, 'islands', 'Island'],
+  ])
 
-  const changes = normaliseNumbers(pick(req.body, EDITABLE))
-  if (changes.name !== undefined) requireString(changes.name, 'Project name')
+  const merged = { ...project.get({ plain: true }), ...changes }
+  checkOrder(merged.expectedStartDate, merged.expectedEndDate, 'Expected End Date cannot be before the Expected Start Date')
+  checkStageEntry(project, merged)
 
   await project.update({ ...changes, updatedBy: req.user.id })
   res.json(toResponse(await findProject(project.id)))

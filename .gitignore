@@ -5,3 +5,9 @@ build/
 .env.*
 !.env.example
 *.log
+
+# Uploaded project files (server/uploads)
+uploads/
+
+# Local test logins (never commit)
+*.local.md

@@ -1,0 +1,214 @@
+const {
+  sequelize,
+  Project,
+  ProjectCostRevision,
+  ProjectSubstage,
+  ProjectActivity,
+  ProjectExpenditure,
+  ProjectOutcome,
+  ProjectFile,
+} = require('../models')
+const { SUBSTAGES, QUARTERS } = require('../constants/projects')
+const { badRequest, conflict, notFound } = require('../utils/httpError')
+const {
+  parseId,
+  requireString,
+  optionalDate,
+  requireDate,
+  optionalNumber,
+  requireNumber,
+  optionalText,
+  checkOrder,
+  notFuture,
+} = require('../utils/validate')
+const { findProject, findEditableProject, toResponse } = require('../services/project.service')
+const { checkMasterValues } = require('../services/master.service')
+
+const byUser = { association: 'user', attributes: ['id', 'userName'] }
+
+// ── Everything the workbench shows besides the project itself ─
+
+async function loadSubstages(projectId) {
+  const rows = await ProjectSubstage.findAll({ where: { projectId } })
+  // Keyed by sub-stage, as the date tables read them
+  return Object.fromEntries(rows.map((row) => [row.substage, row.get({ plain: true })]))
+}
+
+const loadCostRevisions = (projectId) =>
+  ProjectCostRevision.findAll({ where: { projectId }, include: [byUser], order: [['id', 'ASC']] })
+
+exports.getRecords = async (req, res) => {
+  const project = await findProject(req.params.id)
+  const where = { projectId: project.id }
+  const [substages, costRevisions, activities, expenditures, outcomes, files] = await Promise.all([
+    loadSubstages(project.id),
+    loadCostRevisions(project.id),
+    ProjectActivity.findAll({ where, order: [['id', 'ASC']] }),
+    ProjectExpenditure.findAll({ where, order: [['financialYear', 'ASC'], ['quarter', 'ASC']] }),
+    ProjectOutcome.findAll({ where, order: [['id', 'ASC']] }),
+    ProjectFile.findAll({ where, include: [byUser], order: [['id', 'ASC']] }),
+  ])
+  res.json({ substages, costRevisions, activities, expenditures, outcomes, files })
+}
+
+// ── Cost revision ─────────────────────────────────────────────
+
+exports.reviseCost = async (req, res) => {
+  const project = await findEditableProject(req.params.id)
+  const revisedCost = requireNumber(req.body?.cost, 'Revised Cost', { min: 0 })
+  if (!(revisedCost > 0)) throw badRequest('Revised Cost must be more than 0')
+  const remarks = requireString(req.body?.remarks, 'Remarks')
+  if (remarks.length > 300) throw badRequest('Remarks must be at most 300 characters')
+
+  await sequelize.transaction(async (transaction) => {
+    await ProjectCostRevision.create(
+      { projectId: project.id, previousCost: project.cost, revisedCost, remarks, revisedBy: req.user.id },
+      { transaction }
+    )
+    await Project.update({ cost: revisedCost, updatedBy: req.user.id }, { where: { id: project.id }, transaction })
+  })
+
+  res.status(201).json({
+    project: toResponse(await findProject(project.id)),
+    costRevisions: await loadCostRevisions(project.id),
+  })
+}
+
+// ── Sub-stage dates (Prefeasibility / DPR, Tendering / Award) ─
+
+function cleanSubstage(key, input = {}) {
+  const label = SUBSTAGES[key]
+  const row = {
+    plannedStart: optionalDate(input.plannedStart, `${label}: planned start date`),
+    plannedEnd: optionalDate(input.plannedEnd, `${label}: planned end date`),
+    actualStart: notFuture(optionalDate(input.actualStart, `${label}: actual start date`), `${label}: actual start date`),
+    actualEnd: notFuture(optionalDate(input.actualEnd, `${label}: actual end date`), `${label}: actual end date`),
+    notApplicable: input.notApplicable === undefined ? undefined : Boolean(input.notApplicable),
+  }
+  if (row.notApplicable && key !== 'dpr') throw badRequest(`${label} cannot be marked not applicable`)
+  checkOrder(row.plannedStart, row.plannedEnd, `${label}: the planned end date cannot be before the start date`)
+  checkOrder(row.actualStart, row.actualEnd, `${label}: the actual end date cannot be before the start date`)
+  if (row.actualEnd && !row.actualStart) throw badRequest(`${label}: enter the actual start date with the end date`)
+  return Object.fromEntries(Object.entries(row).filter(([, v]) => v !== undefined))
+}
+
+// Body: { substages: { prefeasibility: { plannedStart, ... }, dpr: {...} } }
+exports.saveSubstages = async (req, res) => {
+  const project = await findEditableProject(req.params.id)
+  const input = req.body?.substages
+  if (!input || typeof input !== 'object' || Array.isArray(input)) throw badRequest('substages must be an object')
+
+  const cleaned = Object.entries(input).map(([key, value]) => {
+    if (!SUBSTAGES[key]) throw badRequest(`Unknown sub-stage: ${key}`)
+    return [key, cleanSubstage(key, value)]
+  })
+
+  await sequelize.transaction(async (transaction) => {
+    for (const [substage, values] of cleaned) {
+      const existing = await ProjectSubstage.findOne({ where: { projectId: project.id, substage }, transaction })
+      if (existing) await existing.update({ ...values, updatedBy: req.user.id }, { transaction })
+      else await ProjectSubstage.create({ projectId: project.id, substage, ...values, updatedBy: req.user.id }, { transaction })
+    }
+  })
+
+  res.json({ substages: await loadSubstages(project.id) })
+}
+
+// ── Lists of the Under Implementation tabs ────────────────────
+
+function cleanActivity(body = {}) {
+  const row = {
+    activity: requireString(body.activity, 'Activity'),
+    startDate: requireDate(body.startDate, 'Start Date'),
+    endDate: requireDate(body.endDate, 'End Date'),
+    revisedStartDate: optionalDate(body.revisedStartDate, 'Revised Start Date') ?? null,
+    revisedEndDate: optionalDate(body.revisedEndDate, 'Revised End Date') ?? null,
+    progress: optionalNumber(body.progress, 'Progress', { min: 0, max: 100 }) ?? null,
+  }
+  if (row.activity.length > 500) throw badRequest('Activity must be at most 500 characters')
+  checkOrder(row.startDate, row.endDate, 'The end date cannot be before the start date')
+  checkOrder(row.revisedStartDate, row.revisedEndDate, 'The revised end date cannot be before the revised start date')
+  if (row.progress !== null) row.progress = Math.round(row.progress)
+  return row
+}
+
+const FINANCIAL_YEAR = /^(\d{4})-(\d{2})$/
+
+function cleanExpenditure(body = {}) {
+  const amount = requireNumber(body.amount, 'Expenditure', { min: 0 })
+  if (!(amount > 0)) throw badRequest('Expenditure must be more than 0')
+  const financialYear = requireString(body.financialYear, 'Financial Year')
+  const match = FINANCIAL_YEAR.exec(financialYear)
+  if (!match || (Number(match[1]) + 1) % 100 !== Number(match[2])) throw badRequest('Financial Year must look like 2026-27')
+  const quarter = requireString(body.quarter, 'Quarter')
+  if (!QUARTERS.includes(quarter)) throw badRequest('Quarter must be Q1, Q2, Q3 or Q4')
+  return { amount, financialYear, quarter }
+}
+
+function cleanOutcome(body = {}) {
+  return {
+    outcomeType: optionalText(requireString(body.outcomeType, 'Outcome Type'), 'Outcome Type', 200),
+    year: requireNumber(body.year, 'Year', { min: 2000, max: 2100, integer: true }),
+    unit: optionalText(requireString(body.unit, 'Outcome Unit'), 'Outcome Unit', 50),
+    expectedValue: requireNumber(body.expectedValue, 'Expected Outcome Value', { min: 0 }),
+    actualValue: optionalNumber(body.actualValue, 'Actual Outcome Value', { min: 0 }) ?? null,
+  }
+}
+
+// One expenditure entry per financial year and quarter
+async function checkExpenditureUnique(projectId, row, exceptId) {
+  const clash = await ProjectExpenditure.findOne({
+    where: { projectId, financialYear: row.financialYear, quarter: row.quarter },
+  })
+  if (clash && clash.id !== exceptId) {
+    throw conflict(`Expenditure for ${row.financialYear} ${row.quarter} is already entered; edit that entry instead`)
+  }
+}
+
+// Outcome type and unit come from the master tables
+const checkOutcomeMasters = (projectId, row) =>
+  checkMasterValues([
+    [row.outcomeType, 'outcomeTypes', 'Outcome Type'],
+    [row.unit, 'outcomeUnits', 'Outcome Unit'],
+  ])
+
+const LISTS = {
+  activities: { Model: ProjectActivity, clean: cleanActivity, label: 'Activity' },
+  expenditures: { Model: ProjectExpenditure, clean: cleanExpenditure, label: 'Expenditure', check: checkExpenditureUnique },
+  outcomes: { Model: ProjectOutcome, clean: cleanOutcome, label: 'Outcome', check: checkOutcomeMasters },
+}
+
+
+async function findRow(list, projectId, rowId) {
+  const row = await list.Model.findOne({ where: { id: parseId(rowId, 'row id'), projectId } })
+  if (!row) throw notFound(`${list.label} not found`)
+  return row
+}
+
+// Handlers for one of the LISTS, e.g. createRow('activities')
+exports.createRow = (name) => async (req, res) => {
+  const list = LISTS[name]
+  const project = await findEditableProject(req.params.id)
+  const values = list.clean(req.body)
+  await list.check?.(project.id, values)
+  const row = await list.Model.create({ ...values, projectId: project.id, updatedBy: req.user.id })
+  res.status(201).json(row)
+}
+
+exports.updateRow = (name) => async (req, res) => {
+  const list = LISTS[name]
+  const project = await findEditableProject(req.params.id)
+  const row = await findRow(list, project.id, req.params.rowId)
+  const values = list.clean(req.body)
+  await list.check?.(project.id, values, row.id)
+  await row.update({ ...values, updatedBy: req.user.id })
+  res.json(row)
+}
+
+exports.deleteRow = (name) => async (req, res) => {
+  const list = LISTS[name]
+  const project = await findEditableProject(req.params.id)
+  const row = await findRow(list, project.id, req.params.rowId)
+  await row.destroy()
+  res.status(204).end()
+}

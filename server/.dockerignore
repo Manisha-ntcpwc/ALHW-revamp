@@ -1,2 +1,8 @@
 node_modules
 .env
+
+# Uploaded project files
+uploads/
+
+# Local test logins
+*.local.md

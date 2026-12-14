@@ -1,3 +1,5 @@
+import { COPYRIGHT, ORG_NAME, PORTAL_NAME } from '../config/portal'
+
 const glassCard = { background: 'rgba(255,255,255,0.18)', border: '1px solid rgba(255,255,255,0.35)' }
 
 function BrandPanel() {
@@ -26,11 +28,13 @@ function BrandPanel() {
         </div>
         <div className="space-y-3">
           <h1 className="text-3xl font-bold leading-tight tracking-tight text-cream">
-            Andaman Lakshadweep
-            <br />
-            Harbour Works
+            {PORTAL_NAME}
           </h1>
-          <p className="text-sm leading-relaxed text-cream/60">Ministry of Ports, Shipping &amp; Waterways</p>
+          <p className="text-sm leading-relaxed text-cream/60">
+            {ORG_NAME}
+            <br />
+            Ministry of Ports, Shipping &amp; Waterways
+          </p>
           <div className="mx-auto h-px w-24 opacity-30" style={{ background: 'var(--color-brass-light)' }} />
           <p className="max-w-xs text-xs leading-relaxed text-cream/40">
             Integrated Project Management &amp; Monitoring Dashboard for Harbour Infrastructure across Island
@@ -45,23 +49,6 @@ function BrandPanel() {
         Unauthorised access is strictly prohibited.
       </p>
     </div>
-  )
-}
-
-// Google's terms require this notice wherever the reCAPTCHA badge is hidden
-function RecaptchaNotice() {
-  return (
-    <p className="text-center text-[10px] leading-relaxed text-black/60">
-      This site is protected by reCAPTCHA and the Google{' '}
-      <a href="https://policies.google.com/privacy" target="_blank" rel="noreferrer" className="underline">
-        Privacy Policy
-      </a>{' '}
-      and{' '}
-      <a href="https://policies.google.com/terms" target="_blank" rel="noreferrer" className="underline">
-        Terms of Service
-      </a>{' '}
-      apply.
-    </p>
   )
 }
 
@@ -84,8 +71,8 @@ function DevelopedBy() {
 
 /**
  * Frame of the public pages (sign in, forgot / reset password): branding on
- * the left, a glass card on the right, and under the card the reCAPTCHA
- * notice and the IIT Madras / NTCPWC credit.
+ * the left, a glass card on the right, and under the card the IIT Madras /
+ * NTCPWC credit.
  */
 export default function AuthLayout({ icon: Icon, title, subtitle, children, footer }) {
   return (
@@ -111,8 +98,8 @@ export default function AuthLayout({ icon: Icon, title, subtitle, children, foot
             style={{ background: 'linear-gradient(135deg, var(--color-brown), var(--color-brown-deep))' }}
           />
           <div className="text-center">
-            <div className="text-base font-bold text-ink">Andaman Lakshadweep Harbour Works</div>
-            <div className="text-xs text-ink-dim">Ministry of Ports, Shipping &amp; Waterways</div>
+            <div className="text-base font-bold text-ink">{PORTAL_NAME}</div>
+            <div className="text-xs text-ink-dim">{ORG_NAME} · Ministry of Ports, Shipping &amp; Waterways</div>
           </div>
         </div>
 
@@ -136,13 +123,12 @@ export default function AuthLayout({ icon: Icon, title, subtitle, children, foot
 
           <div className="flex flex-col gap-4 rounded-b-2xl px-8 py-4" style={{ borderTop: '1px solid rgba(255,255,255,0.2)' }}>
             {footer}
-            <RecaptchaNotice />
             <DevelopedBy />
           </div>
         </div>
 
         <p className="relative z-10 mt-6 text-center text-[11px] text-white/80 drop-shadow">
-          © {new Date().getFullYear()} Government of India · Ministry of Ports, Shipping &amp; Waterways
+          {COPYRIGHT}
         </p>
       </main>
     </div>

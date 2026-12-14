@@ -1,0 +1,557 @@
+import { useEffect, useState } from 'react'
+import { BarChart3, FileText, Gauge, ImageIcon, IndianRupee, Loader2, Pencil, Plus, Save, Target, Trash2 } from 'lucide-react'
+import { Alert } from '../ui'
+import { createProjectRow, deleteProjectRow, updateProjectRow } from '../../api/projects'
+import { formatCrore } from '../../lib/projectStatus'
+import { formatDate, formatDateTime } from '../../lib/format'
+import { QUARTERS, financialYears, todayIso } from '../../lib/projectWorkflow'
+import { useMasters, withCurrent } from '../../stores/useMasterStore'
+import { formatBytes, rowCode, useProjectFiles } from './projectFiles'
+import { FilePick, HighlightCard, Modal, SectionHeader, SelectInput, WbButton, WbField, WbTable, wbInput } from './workbenchUi'
+
+const TABS = [
+  { key: 'milestones', label: 'Milestone & Delay', icon: Target },
+  { key: 'expenditure', label: 'Expenditure Details', icon: IndianRupee },
+  { key: 'outcomes', label: 'Actual Outcomes', icon: BarChart3 },
+  { key: 'documents', label: 'Documents', icon: FileText },
+  { key: 'images', label: 'Images', icon: ImageIcon },
+]
+
+const num = (v) => (v === '' || v === null || v === undefined ? null : Number(v))
+
+// Add / edit modal for one row of a list; fields: [{ key, label, type, options, required, min, max }].
+// onSave saves on the server; its error is shown here.
+function RowModal({ title, fields, initial, validate, onSave, onClose }) {
+  const [form, setForm] = useState(initial)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const submit = async () => {
+    const missing = fields.find((f) => f.required && String(form[f.key] ?? '').trim() === '')
+    if (missing) return setError(`${missing.label} is required.`)
+    const problem = validate?.(form)
+    if (problem) return setError(problem)
+    setBusy(true)
+    try {
+      await onSave(form)
+    } catch (e) {
+      setError(e.message)
+      setBusy(false)
+    }
+  }
+  return (
+    <Modal
+      title={title}
+      onClose={onClose}
+      footer={
+        <>
+          <WbButton variant="secondary" onClick={onClose}>Cancel</WbButton>
+          <WbButton variant="success" onClick={submit} disabled={busy}>{busy ? 'Saving…' : 'Submit'}</WbButton>
+        </>
+      }
+    >
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        {fields.map((f) => (
+          <WbField key={f.key} label={f.label} required={f.required} className={f.wide ? 'sm:col-span-2' : ''}>
+            {(id) =>
+              f.options ? (
+                <SelectInput id={id} value={form[f.key]} onChange={(v) => setForm({ ...form, [f.key]: v })} options={f.options} />
+              ) : (
+                <input
+                  id={id}
+                  type={f.type ?? 'text'}
+                  min={f.min}
+                  max={f.max}
+                  step={f.step}
+                  value={form[f.key] ?? ''}
+                  onChange={(e) => setForm({ ...form, [f.key]: e.target.value })}
+                  className={wbInput}
+                />
+              )
+            }
+          </WbField>
+        ))}
+      </div>
+      {error && <p className="text-xs font-semibold text-red-600">{error}</p>}
+    </Modal>
+  )
+}
+
+// A list of project rows on the server (activities, expenditures, outcomes)
+function useServerList({ project, records, updateRecords }, list) {
+  const items = records[list] ?? []
+  const [error, setError] = useState('')
+  return {
+    items,
+    error,
+    // Creates the row, or updates it when it has an id
+    save: async ({ id, ...row }) => {
+      const saved = id ? await updateProjectRow(project.id, list, id, row) : await createProjectRow(project.id, list, row)
+      updateRecords((r) => ({ [list]: id ? r[list].map((i) => (i.id === id ? saved : i)) : [...r[list], saved] }))
+      setError('')
+    },
+    remove: async (row, label) => {
+      if (!window.confirm(`Delete ${label}? This cannot be undone.`)) return
+      try {
+        await deleteProjectRow(project.id, list, row.id)
+        updateRecords((r) => ({ [list]: r[list].filter((i) => i.id !== row.id) }))
+        setError('')
+      } catch (e) {
+        setError(e.message)
+      }
+    },
+  }
+}
+
+const RowActions = ({ disabled, onEdit, onDelete }) =>
+  disabled ? null : (
+    <div className="flex gap-1">
+      {onEdit && (
+        <button type="button" onClick={onEdit} className="rounded p-1 text-amber-700 hover:bg-amber-500/10" aria-label="Edit">
+          <Pencil size={13} />
+        </button>
+      )}
+      <button type="button" onClick={onDelete} className="rounded p-1 text-red-600 hover:bg-red-500/10" aria-label="Delete">
+        <Trash2 size={13} />
+      </button>
+    </div>
+  )
+
+// ── Progress card (saved to the server) ───────────────────────
+
+function ProgressCard({ project, saveProject, disabled }) {
+  const [form, setForm] = useState({
+    physicalProgress: project.physicalProgress ?? '',
+    financialProgress: project.financialProgress ?? '',
+    targetCompletionDate: project.targetCompletionDate ?? '',
+  })
+  const [status, setStatus] = useState({ type: null, text: '' })
+  const [busy, setBusy] = useState(false)
+  const pct = (key) => (id) => (
+    <input id={id} type="number" min="0" max="100" step="1" value={form[key]} onChange={(e) => setForm({ ...form, [key]: e.target.value })} disabled={disabled} className={`${wbInput} bg-ivory`} />
+  )
+  const save = async () => {
+    for (const key of ['physicalProgress', 'financialProgress']) {
+      const v = num(form[key])
+      if (v !== null && !(v >= 0 && v <= 100)) return setStatus({ type: 'error', text: 'Progress must be between 0 and 100.' })
+    }
+    setBusy(true)
+    try {
+      await saveProject(form)
+      setStatus({ type: 'success', text: 'Progress saved.' })
+    } catch (e) {
+      setStatus({ type: 'error', text: e.message })
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <HighlightCard>
+      <p className="text-[11px] font-bold uppercase tracking-wider text-amber-900">Overall progress</p>
+      <div className="grid grid-cols-1 items-end gap-4 md:grid-cols-[1fr_1fr_1fr_auto]">
+        <WbField label="Physical Progress (%)">{pct('physicalProgress')}</WbField>
+        <WbField label="Financial Progress (%)">{pct('financialProgress')}</WbField>
+        <WbField label="Target Completion Date">
+          {(id) => (
+            <input id={id} type="date" value={form.targetCompletionDate} onChange={(e) => setForm({ ...form, targetCompletionDate: e.target.value })} disabled={disabled} className={`${wbInput} bg-ivory`} />
+          )}
+        </WbField>
+        {!disabled && (
+          <WbButton variant="success" onClick={save} disabled={busy}>
+            <Save size={13} aria-hidden="true" /> {busy ? 'Saving…' : 'Save Progress'}
+          </WbButton>
+        )}
+      </div>
+      <Alert type={status.type ?? 'info'}>{status.text}</Alert>
+    </HighlightCard>
+  )
+}
+
+// ── Tabs ──────────────────────────────────────────────────────
+
+function MilestonesTab(props) {
+  const { disabled } = props
+  const list = useServerList(props, 'activities')
+  const [editing, setEditing] = useState(null)
+  return (
+    <div className="space-y-4">
+      <SectionHeader
+        icon={Target}
+        title="Milestone & Delay"
+        subtitle="Activities with their schedule, revised dates and progress"
+        actions={!disabled && <WbButton onClick={() => setEditing({})}><Plus size={13} aria-hidden="true" /> Add Activity</WbButton>}
+      />
+      <Alert type="error">{list.error}</Alert>
+      <WbTable
+        rows={list.items}
+        empty="No activities added yet."
+        columns={[
+          { key: 'sl', label: 'Sl. No.', render: (_, i) => i + 1 },
+          { key: 'id', label: 'Activity ID', render: (r) => <span className="font-mono">{rowCode('ACT', r.id)}</span> },
+          { key: 'activity', label: 'Activity', render: (r) => <span className="text-ink">{r.activity}</span> },
+          { key: 'start', label: 'Start Date', render: (r) => formatDate(r.startDate) },
+          { key: 'end', label: 'End Date', render: (r) => formatDate(r.endDate) },
+          { key: 'revisedStart', label: 'Revised Start Date', render: (r) => formatDate(r.revisedStartDate) },
+          { key: 'revisedEnd', label: 'Revised End Date', render: (r) => formatDate(r.revisedEndDate) },
+          { key: 'progress', label: 'Progress', render: (r) => (num(r.progress) === null ? '—' : `${r.progress}%`) },
+          { key: 'a', label: 'Actions', render: (r) => <RowActions disabled={disabled} onEdit={() => setEditing(r)} onDelete={() => list.remove(r, `activity "${r.activity}"`)} /> },
+        ]}
+      />
+      {editing && (
+        <RowModal
+          title={editing.id ? 'Edit Activity' : 'Add Activity'}
+          initial={editing}
+          fields={[
+            { key: 'activity', label: 'Activity', required: true, wide: true },
+            { key: 'startDate', label: 'Start Date', type: 'date', required: true },
+            { key: 'endDate', label: 'End Date', type: 'date', required: true },
+            { key: 'revisedStartDate', label: 'Revised Start Date', type: 'date' },
+            { key: 'revisedEndDate', label: 'Revised End Date', type: 'date' },
+            { key: 'progress', label: 'Progress (%)', type: 'number', min: 0, max: 100, step: 1 },
+          ]}
+          validate={(f) =>
+            f.endDate < f.startDate
+              ? 'The end date cannot be before the start date.'
+              : f.revisedStartDate && f.revisedEndDate && f.revisedEndDate < f.revisedStartDate
+                ? 'The revised end date cannot be before the revised start date.'
+                : num(f.progress) !== null && !(num(f.progress) >= 0 && num(f.progress) <= 100)
+                  ? 'Progress must be between 0 and 100.'
+                  : null
+          }
+          onSave={async (f) => {
+            await list.save(f)
+            setEditing(null)
+          }}
+          onClose={() => setEditing(null)}
+        />
+      )}
+    </div>
+  )
+}
+
+function ExpenditureTab(props) {
+  const { project, disabled } = props
+  const list = useServerList(props, 'expenditures')
+  const [editing, setEditing] = useState(null)
+  const total = list.items.reduce((sum, e) => sum + (Number(e.amount) || 0), 0)
+  const awarded = num(project.awardedCost) ?? num(project.cost)
+  const tile = (label, value) => (
+    <div className="rounded-xl border border-ink/10 bg-slate/40 px-4 py-3">
+      <p className="text-[10px] font-bold uppercase tracking-wider text-ink-faint">{label}</p>
+      <p className="tnum text-base font-bold text-ink">{value}</p>
+    </div>
+  )
+  return (
+    <div className="space-y-4">
+      <SectionHeader
+        icon={IndianRupee}
+        title="Expenditure Details"
+        subtitle="Expenditure booked per financial year and quarter"
+        actions={!disabled && <WbButton onClick={() => setEditing({ financialYear: financialYears()[1] })}><Plus size={13} aria-hidden="true" /> Add Expenditure Details</WbButton>}
+      />
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+        {tile(project.awardedCost ? 'Awarded Cost (₹ Cr)' : 'Project Cost (₹ Cr)', formatCrore(awarded))}
+        {tile('Expenditure till date (₹ Cr)', formatCrore(total))}
+        {tile('Spent of the cost', awarded ? `${((total / awarded) * 100).toFixed(1)}%` : '—')}
+      </div>
+      <Alert type="error">{list.error}</Alert>
+      <WbTable
+        rows={list.items}
+        empty="No expenditure added yet."
+        columns={[
+          { key: 'sl', label: 'S.No', render: (_, i) => i + 1 },
+          { key: 'id', label: 'Expenditure ID', render: (r) => <span className="font-mono">{rowCode('EXP', r.id)}</span> },
+          { key: 'amount', label: 'Expenditure (₹ Cr)', align: 'right', render: (r) => <span className="tnum font-medium text-ink">{formatCrore(r.amount)}</span> },
+          { key: 'financialYear', label: 'Financial Year' },
+          { key: 'quarter', label: 'Quarter' },
+          {
+            key: 'a',
+            label: 'Edit',
+            render: (r) => <RowActions disabled={disabled} onEdit={() => setEditing(r)} onDelete={() => list.remove(r, `the expenditure of ${r.financialYear} ${r.quarter}`)} />,
+          },
+        ]}
+      />
+      {editing && (
+        <RowModal
+          title={editing.id ? 'Edit Expenditure Details' : 'Add Expenditure Details'}
+          initial={editing}
+          fields={[
+            { key: 'amount', label: 'Expenditure (₹ Cr)', type: 'number', min: 0, step: '0.01', required: true, wide: true },
+            { key: 'financialYear', label: 'Financial Year', options: financialYears(), required: true },
+            { key: 'quarter', label: 'Quarter', options: QUARTERS, required: true },
+          ]}
+          validate={(f) =>
+            !(Number(f.amount) > 0)
+              ? 'Expenditure must be more than 0.'
+              : list.items.some((i) => i.id !== f.id && i.financialYear === f.financialYear && i.quarter === f.quarter)
+                ? `Expenditure for ${f.financialYear} ${f.quarter} is already entered; edit that entry instead.`
+                : null
+          }
+          onSave={async (f) => {
+            await list.save({ ...f, amount: Number(f.amount) })
+            setEditing(null)
+          }}
+          onClose={() => setEditing(null)}
+        />
+      )}
+    </div>
+  )
+}
+
+function OutcomesTab(props) {
+  const { disabled } = props
+  const list = useServerList(props, 'outcomes')
+  const [editing, setEditing] = useState(null)
+  const masters = useMasters()
+  return (
+    <div className="space-y-4">
+      <SectionHeader
+        icon={BarChart3}
+        title="Actual Outcomes"
+        subtitle="Expected measurable outcomes and what was achieved"
+        actions={!disabled && <WbButton onClick={() => setEditing({})}><Plus size={13} aria-hidden="true" /> Add Outcome</WbButton>}
+      />
+      <Alert type="error">{list.error}</Alert>
+      <WbTable
+        rows={list.items}
+        empty="No outcomes added yet."
+        columns={[
+          { key: 'sl', label: 'Sl. No.', render: (_, i) => i + 1 },
+          { key: 'id', label: 'Outcome ID', render: (r) => <span className="font-mono">{rowCode('OUT', r.id)}</span> },
+          { key: 'outcomeType', label: 'Outcome Type', render: (r) => <span className="text-ink">{r.outcomeType}</span> },
+          { key: 'year', label: 'Year' },
+          { key: 'expectedValue', label: 'Expected Outcome Value', align: 'right' },
+          { key: 'actualValue', label: 'Actual Outcome Value', align: 'right', render: (r) => r.actualValue ?? '—' },
+          { key: 'unit', label: 'Outcome Unit' },
+          {
+            key: 'progress',
+            label: 'Progress',
+            render: (r) => (num(r.actualValue) !== null && num(r.expectedValue) ? `${Math.round((r.actualValue / r.expectedValue) * 100)}%` : '—'),
+          },
+          { key: 'a', label: 'Edit', render: (r) => <RowActions disabled={disabled} onEdit={() => setEditing(r)} onDelete={() => list.remove(r, `outcome "${r.outcomeType}"`)} /> },
+        ]}
+      />
+      {editing && (
+        <RowModal
+          title={editing.id ? 'Edit Outcome' : 'Add Outcome'}
+          initial={editing}
+          fields={[
+            { key: 'outcomeType', label: 'Outcome Type', options: withCurrent(masters.outcomeTypes, editing.outcomeType), required: true, wide: true },
+            { key: 'year', label: 'Year', type: 'number', min: 2000, max: 2100, step: 1, required: true },
+            { key: 'unit', label: 'Outcome Unit', options: withCurrent(masters.outcomeUnits, editing.unit), required: true },
+            { key: 'expectedValue', label: 'Expected Outcome Value', type: 'number', min: 0, step: 'any', required: true },
+            { key: 'actualValue', label: 'Actual Outcome Value', type: 'number', min: 0, step: 'any' },
+          ]}
+          validate={(f) => (Number(f.expectedValue) < 0 || Number(f.actualValue) < 0 ? 'Outcome values cannot be negative.' : null)}
+          onSave={async (f) => {
+            await list.save({ ...f, expectedValue: Number(f.expectedValue), actualValue: num(f.actualValue) })
+            setEditing(null)
+          }}
+          onClose={() => setEditing(null)}
+        />
+      )}
+    </div>
+  )
+}
+
+function DocumentsTab({ disabled }) {
+  const { files, upload, open, remove } = useProjectFiles()
+  const documents = files.filter((f) => f.category === 'document')
+  const [adding, setAdding] = useState(null)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const close = () => {
+    setAdding(null)
+    setError('')
+  }
+  const run = async (fn) => {
+    setError('')
+    try {
+      await fn()
+    } catch (e) {
+      setError(e.message)
+    }
+  }
+  const submit = async () => {
+    if (!adding.name.trim()) return setError('Document Name is required.')
+    if (!adding.file) return setError('Choose the document to upload.')
+    setBusy(true)
+    try {
+      await upload('document', [adding.file], { title: adding.name.trim() })
+      close()
+    } catch (e) {
+      setError(e.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="space-y-4">
+      <SectionHeader
+        icon={FileText}
+        title="Project Documents"
+        subtitle="Agreements, reports and other project documents"
+        actions={!disabled && <WbButton onClick={() => setAdding({ name: '', file: null })}><Plus size={13} aria-hidden="true" /> Add Document</WbButton>}
+      />
+      {!adding && <Alert type="error">{error}</Alert>}
+      <WbTable
+        rows={documents}
+        empty="No documents added yet."
+        columns={[
+          { key: 'sl', label: 'Sl. No.', render: (_, i) => i + 1 },
+          { key: 'id', label: 'Document ID', render: (r) => <span className="font-mono">{rowCode('DOC', r.id)}</span> },
+          { key: 'title', label: 'Document Name', render: (r) => <span className="text-ink">{r.title}</span> },
+          {
+            key: 'file',
+            label: 'File',
+            render: (r) => (
+              <button type="button" onClick={() => run(() => open(r))} className="text-left text-seal hover:underline">
+                {r.originalName} <span className="text-ink-faint">({formatBytes(r.sizeBytes)})</span>
+              </button>
+            ),
+          },
+          { key: 'at', label: 'Added On', render: (r) => formatDateTime(r.createdAt) },
+          { key: 'by', label: 'Added By', render: (r) => r.user?.userName ?? '—' },
+          { key: 'a', label: 'Action', render: (r) => <RowActions disabled={disabled} onDelete={() => run(() => remove(r))} /> },
+        ]}
+      />
+      {adding && (
+        <Modal
+          title="Add Document"
+          onClose={close}
+          footer={
+            <>
+              <WbButton variant="secondary" onClick={close}>Cancel</WbButton>
+              <WbButton variant="success" onClick={submit} disabled={busy}>{busy ? 'Uploading…' : 'Submit'}</WbButton>
+            </>
+          }
+        >
+          <WbField label="Document Name" required>
+            {(id) => <input id={id} value={adding.name} maxLength={200} onChange={(e) => setAdding({ ...adding, name: e.target.value })} className={wbInput} />}
+          </WbField>
+          <WbField label="Upload Document" required hint="PDF, Word, Excel or image, up to 10 MB">
+            {(id) => (
+              <input
+                id={id}
+                type="file"
+                accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png"
+                onChange={(e) => setAdding({ ...adding, file: e.target.files[0] ?? null })}
+                className="block w-full text-xs text-ink-dim file:mr-3 file:rounded-md file:border-0 file:bg-seal/10 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-seal"
+              />
+            )}
+          </WbField>
+          {error && <p className="text-xs font-semibold text-red-600">{error}</p>}
+        </Modal>
+      )}
+    </div>
+  )
+}
+
+// A site image, fetched with the signed-in request and shown from memory
+function SiteImage({ file }) {
+  const { blob } = useProjectFiles()
+  const [url, setUrl] = useState(null)
+  useEffect(() => {
+    let objectUrl = null
+    let cancelled = false
+    blob(file)
+      .then((b) => {
+        if (cancelled) return
+        objectUrl = URL.createObjectURL(b)
+        setUrl(objectUrl)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+      if (objectUrl) URL.revokeObjectURL(objectUrl)
+    }
+  }, [blob, file])
+  return url ? (
+    <img src={url} alt={file.originalName} className="h-28 w-full rounded-lg object-cover" />
+  ) : (
+    <div className="flex h-28 w-full items-center justify-center rounded-lg bg-slate/60">
+      <Loader2 size={18} className="animate-spin text-ink-faint" aria-hidden="true" />
+    </div>
+  )
+}
+
+function ImagesTab({ disabled }) {
+  const { files, upload, open, remove } = useProjectFiles()
+  const images = files.filter((f) => f.category === 'image')
+  const [error, setError] = useState('')
+  const run = async (fn) => {
+    setError('')
+    try {
+      await fn()
+    } catch (e) {
+      setError(e.message)
+    }
+  }
+  return (
+    <div className="space-y-4">
+      <SectionHeader icon={ImageIcon} title="Project Site Images" subtitle="Photographs of the work at site (JPG, PNG or WebP, up to 10 MB each)" />
+      <FilePick disabled={disabled} multiple accept=".jpg,.jpeg,.png,.webp" label="Upload images" onPick={(picked) => upload('image', picked)} />
+      <Alert type="error">{error}</Alert>
+      {images.length === 0 ? (
+        <p className="rounded-lg border border-dashed border-ink/15 px-3 py-6 text-center text-xs text-ink-faint">No images uploaded yet.</p>
+      ) : (
+        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          {images.map((img) => (
+            <li key={img.id} className="flex flex-col gap-1.5 rounded-xl border border-ink/10 bg-slate/40 p-2">
+              <button type="button" onClick={() => run(() => open(img))} title={`Download ${img.originalName}`}>
+                <SiteImage file={img} />
+              </button>
+              <span className="truncate text-[11px] text-ink-dim" title={img.originalName}>{img.originalName}</span>
+              <div className="flex items-center justify-between text-[10px] text-ink-faint">
+                <span>{formatDate(img.createdAt)}</span>
+                {!disabled && (
+                  <button type="button" onClick={() => run(() => remove(img))} className="font-medium text-red-600 hover:underline">
+                    Remove
+                  </button>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+// ── Stage 3: Under Implementation ─────────────────────────────
+
+export default function ImplementationStage(props) {
+  const [tab, setTab] = useState('milestones')
+  return (
+    <div className="space-y-5">
+      <SectionHeader icon={Gauge} title="Under Implementation" subtitle={`Progress of the work as on ${formatDate(todayIso())}`} />
+      <ProgressCard project={props.project} saveProject={props.saveProject} disabled={props.disabled} />
+      <div role="tablist" aria-label="Implementation sections" className="flex overflow-x-auto border-b border-ink/10">
+        {TABS.map((t, i) => {
+          const active = t.key === tab
+          const Icon = t.icon
+          return (
+            <button
+              key={t.key}
+              role="tab"
+              type="button"
+              aria-selected={active}
+              onClick={() => setTab(t.key)}
+              className={`-mb-px flex items-center gap-2 whitespace-nowrap border-b-2 px-4 py-2.5 text-xs font-bold uppercase tracking-wider ${
+                active ? 'rounded-t-lg border-seal bg-seal/10 text-seal' : 'border-transparent text-ink-faint hover:text-ink'
+              }`}
+            >
+              <span className={`flex h-5 w-5 items-center justify-center rounded-full text-[10px] ${active ? 'bg-seal text-cream' : 'bg-ink/10'}`}>{i + 1}</span>
+              <Icon size={13} aria-hidden="true" />
+              {t.label}
+            </button>
+          )
+        })}
+      </div>
+      {tab === 'milestones' && <MilestonesTab {...props} />}
+      {tab === 'expenditure' && <ExpenditureTab {...props} />}
+      {tab === 'outcomes' && <OutcomesTab {...props} />}
+      {tab === 'documents' && <DocumentsTab {...props} />}
+      {tab === 'images' && <ImagesTab {...props} />}
+    </div>
+  )
+}

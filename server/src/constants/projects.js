@@ -18,4 +18,30 @@ const DROP_REQUEST_STATUS = Object.freeze({
   REJECTED: 'Rejected',
 })
 
-module.exports = { PROJECT_STAGES, CRITICALITY_LEVELS, PROJECT_STATUS, DROP_REQUEST_STATUS }
+// Rows of the sub-stage date tables, with their labels
+const SUBSTAGES = Object.freeze({
+  prefeasibility: 'Pre-feasibility Survey',
+  dpr: 'DPR Preparation',
+  tendering: 'Under Tendering',
+  award: 'Award of Contract',
+})
+
+const QUARTERS = Object.freeze(['Q1', 'Q2', 'Q3', 'Q4'])
+
+// What may be uploaded, per kind of file
+const FILE_CATEGORIES = Object.freeze({
+  document: 'Project document',
+  image: 'Site image',
+  substage: 'Sub-stage document',
+  completion_certificate: 'Completion certificate',
+})
+
+module.exports = {
+  PROJECT_STAGES,
+  CRITICALITY_LEVELS,
+  PROJECT_STATUS,
+  DROP_REQUEST_STATUS,
+  SUBSTAGES,
+  QUARTERS,
+  FILE_CATEGORIES,
+}

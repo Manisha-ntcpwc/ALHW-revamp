@@ -2,6 +2,20 @@ const { DataTypes } = require('sequelize')
 const sequelize = require('../config/database')
 const { PROJECT_STAGES, CRITICALITY_LEVELS, PROJECT_STATUS } = require('../constants/projects')
 
+// DECIMAL comes back as a string on some drivers: hand out a number
+const decimal = (name, precision, scale, extra = {}) => ({
+  type: DataTypes.DECIMAL(precision, scale),
+  allowNull: true,
+  ...extra,
+  get() {
+    const value = this.getDataValue(name)
+    return value === null || value === undefined ? value : Number(value)
+  },
+})
+
+const optionalText = (length, extra = {}) => ({ type: DataTypes.STRING(length), allowNull: true, ...extra })
+const optionalDate = () => ({ type: DataTypes.DATEONLY, allowNull: true })
+
 const percent = (field) => ({
   type: DataTypes.INTEGER,
   allowNull: true,
@@ -64,6 +78,29 @@ const Project = sequelize.define(
       type: DataTypes.STRING(1000),
       allowNull: true,
     },
+
+    // Project Details form of the old portal
+    referenceNumber: optionalText(100),
+    brief: optionalText(2000),
+    scope: optionalText(2000),
+    fundingCategory: optionalText(100),
+    fundingAgency: optionalText(200),
+    // PLAN is a reserved word in SQL Server
+    plan: optionalText(50, { field: 'plan_type' }),
+    division: optionalText(100),
+    department: optionalText(100),
+    islandGroup: optionalText(50),
+    island: optionalText(100),
+    latitude: decimal('latitude', 9, 6),
+    longitude: decimal('longitude', 9, 6),
+    expectedStartDate: optionalDate(),
+    expectedEndDate: optionalDate(),
+
+    // Tendering / award and completion (rupees crore)
+    tenderCalls: { type: DataTypes.INTEGER, allowNull: true },
+    awardedCost: decimal('awardedCost', 12, 2),
+    actualCompletionDate: optionalDate(),
+    closureCost: decimal('closureCost', 12, 2),
     status: {
       type: DataTypes.STRING(20),
       allowNull: false,
@@ -77,7 +114,7 @@ const Project = sequelize.define(
     },
   },
   {
-    tableName: 'projects',
+    tableName: 'tbl_project',
     underscored: true,
     timestamps: true,
   }

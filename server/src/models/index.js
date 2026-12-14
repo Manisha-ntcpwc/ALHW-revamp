@@ -4,6 +4,17 @@ const UserSession = require('./UserSession')
 const PasswordResetToken = require('./PasswordResetToken')
 const Project = require('./Project')
 const DropRequest = require('./DropRequest')
+const records = require('./projectRecords')
+const masters = require('./masters')
+
+const {
+  ProjectCostRevision,
+  ProjectSubstage,
+  ProjectActivity,
+  ProjectExpenditure,
+  ProjectOutcome,
+  ProjectFile,
+} = records
 
 // Associations without database-level cascades: SQL Server refuses multiple
 // cascade paths, and rows here are never hard-deleted anyway.
@@ -21,4 +32,23 @@ DropRequest.belongsTo(User, { foreignKey: 'requestedBy', as: 'requester', ...noC
 DropRequest.belongsTo(User, { foreignKey: 'decidedBy', as: 'decider', ...noCascade })
 Project.belongsTo(User, { foreignKey: 'updatedBy', as: 'editor', ...noCascade })
 
-module.exports = { sequelize, User, UserSession, PasswordResetToken, Project, DropRequest }
+// Project records: rows belong to one project; the user columns say who made them
+for (const [Model, as, userKey] of [
+  [ProjectCostRevision, 'costRevisions', 'revisedBy'],
+  [ProjectSubstage, 'substages', 'updatedBy'],
+  [ProjectActivity, 'activities', 'updatedBy'],
+  [ProjectExpenditure, 'expenditures', 'updatedBy'],
+  [ProjectOutcome, 'outcomes', 'updatedBy'],
+  [ProjectFile, 'files', 'uploadedBy'],
+]) {
+  Project.hasMany(Model, { foreignKey: 'projectId', as, ...noCascade })
+  Model.belongsTo(Project, { foreignKey: 'projectId', ...noCascade })
+  Model.belongsTo(User, { foreignKey: userKey, as: 'user', ...noCascade })
+}
+
+// Master tables
+masters.MmtIsland.belongsTo(masters.MmtIslandGroup, { foreignKey: 'islandGroupId', as: 'islandGroup', ...noCascade })
+
+const { MASTERS, ...masterModels } = masters
+
+module.exports = { sequelize, User, UserSession, PasswordResetToken, Project, DropRequest, ...records, ...masterModels, MASTERS }

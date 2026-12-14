@@ -49,10 +49,13 @@ const DropRequest = sequelize.define(
     },
   },
   {
-    tableName: 'project_drop_requests',
+    tableName: 'tbl_project_drop_request',
     underscored: true,
     timestamps: true,
-    indexes: [{ fields: ['project_id'] }, { fields: ['status'] }],
+    indexes: [
+      { name: 'tbl_project_drop_request_project_id', fields: ['project_id'] },
+      { name: 'tbl_project_drop_request_status', fields: ['status'] },
+    ],
   }
 )
 

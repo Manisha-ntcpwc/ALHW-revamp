@@ -5,15 +5,18 @@ const API_BASE = '/api'
 export const SESSION_EXPIRED_NOTICE = 'Your session has expired. Please sign in again.'
 
 export class ApiError extends Error {
-  constructor(status, message) {
+  constructor(status, message, details) {
     super(message)
     this.name = 'ApiError'
     this.status = status
+    if (details) this.details = details
   }
 }
 
-async function send(path, { method = 'GET', body, token, keepalive } = {}) {
-  const headers = { Accept: 'application/json' }
+// body is sent as JSON; rawBody (a File or Blob) as it is. responseType
+// 'blob' returns the response's bytes (file downloads).
+async function send(path, { method = 'GET', body, rawBody, headers: extraHeaders, responseType = 'json', token, keepalive } = {}) {
+  const headers = { Accept: responseType === 'json' ? 'application/json' : '*/*', ...extraHeaders }
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   if (token) headers.Authorization = `Bearer ${token}`
 
@@ -22,7 +25,7 @@ async function send(path, { method = 'GET', body, token, keepalive } = {}) {
     res = await fetch(`${API_BASE}${path}`, {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: rawBody ?? (body === undefined ? undefined : JSON.stringify(body)),
       // Same-origin requests carry the httpOnly refresh cookie
       credentials: 'same-origin',
       keepalive,
@@ -32,8 +35,9 @@ async function send(path, { method = 'GET', body, token, keepalive } = {}) {
   }
 
   if (res.status === 204) return null
+  if (res.ok && responseType === 'blob') return res.blob()
   const data = await res.json().catch(() => null)
-  if (!res.ok) throw new ApiError(res.status, data?.error || `Request failed (${res.status})`)
+  if (!res.ok) throw new ApiError(res.status, data?.error || `Request failed (${res.status})`, data?.details)
   return data
 }
 
@@ -82,4 +86,5 @@ export const api = {
   post: (path, body) => apiRequest(path, { method: 'POST', body }),
   put: (path, body) => apiRequest(path, { method: 'PUT', body }),
   patch: (path, body) => apiRequest(path, { method: 'PATCH', body }),
+  delete: (path) => apiRequest(path, { method: 'DELETE' }),
 }

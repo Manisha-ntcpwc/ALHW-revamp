@@ -44,6 +44,5 @@ html, body {
   }
 }
 
-/* reCAPTCHA v3 runs invisibly; its floating badge is hidden and the notice
-   Google's terms require is shown under the sign-in card instead */
-.grecaptcha-badge { visibility: hidden; }
+/* reCAPTCHA v3 has no checkbox; its badge (bottom-right) shows it is active */
+.grecaptcha-badge { z-index: 50; }

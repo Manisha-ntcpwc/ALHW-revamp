@@ -34,10 +34,10 @@ const PasswordResetToken = sequelize.define(
     },
   },
   {
-    tableName: 'password_reset_tokens',
+    tableName: 'tbl_password_reset_token',
     underscored: true,
     timestamps: true,
-    indexes: [{ fields: ['user_id'] }],
+    indexes: [{ name: 'tbl_password_reset_token_user_id', fields: ['user_id'] }],
   }
 )
 

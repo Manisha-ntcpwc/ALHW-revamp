@@ -9,6 +9,7 @@ import { useApp } from '../context/useApp'
 import { useAuthStore } from '../stores/useAuthStore'
 import { logout } from '../api/auth'
 import { t } from '../data/i18n'
+import { PORTAL_NAME, PORTAL_SHORT_NAME } from '../config/portal'
 
 const TEXT_LABELS = ['A', 'A+', 'A++']
 
@@ -53,7 +54,7 @@ export default function TopNav({ onToggleSidebar }) {
             <Menu size={20} strokeWidth={1.8} />
           </button>
 
-          <a href="/" className="flex items-center gap-2 sm:gap-3" aria-label="ALHW">
+          <a href="/" className="flex items-center gap-2 sm:gap-3" aria-label={PORTAL_NAME}>
             <img
               src="/ALHW-seal.png"
               alt=""
@@ -65,11 +66,13 @@ export default function TopNav({ onToggleSidebar }) {
                 {lang === 'hi' ? 'भारत सरकार' : 'Government of India'}
               </div>
               <div className="text-[11px] font-semibold tracking-tight sm:text-[13px]">
-                <span className="hidden sm:inline">Ministry of Ports, Shipping &amp; Waterways</span>
-                <span className="sm:hidden">MoPSW · ALHW</span>
+                <span className="hidden sm:inline">{PORTAL_NAME}</span>
+                <span className="sm:hidden">{PORTAL_SHORT_NAME}</span>
               </div>
               <div className="hidden text-[10px] text-cream-dim sm:block">
-                {lang === 'hi' ? 'अंडमान लक्षद्वीप हार्बर वर्क्स' : 'Andaman Lakshadweep Harbour Works'}
+                {lang === 'hi'
+                  ? 'अंडमान लक्षद्वीप हार्बर वर्क्स · पत्तन, पोत परिवहन और जलमार्ग मंत्रालय'
+                  : 'Andaman Lakshadweep Harbour Works · Ministry of Ports, Shipping & Waterways'}
               </div>
             </div>
           </a>
