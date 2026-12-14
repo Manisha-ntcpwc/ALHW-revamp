@@ -2,7 +2,7 @@
   ALHW Portal - starting project list (SQL Server), optional
 
   The 18 Central Plan Works the application also loads into an empty
-  projects table. Adds only projects whose code is not there yet, so it is
+  project table (tbl_project). Adds only projects whose code is not there yet, so it is
   safe to run more than once. Requires 02_auth_and_projects.sql.
 */
 SET XACT_ABORT ON;
@@ -11,7 +11,7 @@ GO
 
 BEGIN TRANSACTION;
 
-INSERT INTO dbo.projects (project_code, name, cost, stage, criticality, status, created_at, updated_at)
+INSERT INTO dbo.tbl_project (project_code, name, cost, stage, criticality, status, created_at, updated_at)
 SELECT v.project_code, v.name, v.cost, v.stage, v.criticality, N'Active', SYSDATETIMEOFFSET(), SYSDATETIMEOFFSET()
 FROM (VALUES
     (N'CP1', N'Development of Junglighat Harbour PHASE-II', 78.93, N'Project Completed', N'Project Completed'),
@@ -33,7 +33,7 @@ FROM (VALUES
     (N'CP9', N'Installation of Navigational Aids and Marine Lighting at key harbour locations.', 3.80, N'Project Completed', N'Project Completed'),
     (N'CP23', N'Construction of Rescue and Salvage Vessel base at Port Blair.', 28.50, N'Under Implementation', N'High Critical')
 ) AS v (project_code, name, cost, stage, criticality)
-WHERE NOT EXISTS (SELECT 1 FROM dbo.projects p WHERE p.project_code = v.project_code);
+WHERE NOT EXISTS (SELECT 1 FROM dbo.tbl_project p WHERE p.project_code = v.project_code);
 
 PRINT CONCAT('Added ', @@ROWCOUNT, ' project(s)');
 

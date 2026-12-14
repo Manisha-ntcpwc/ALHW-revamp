@@ -57,7 +57,11 @@ exports.login = async (req, res) => {
 
   if (!(await user.checkPassword(password))) {
     await recordFailedLogin(user)
-    throw unauthorized(INVALID_CREDENTIALS)
+    // Shown on the sign-in page so the user can tell whether the password was
+    // changed recently (null: never reset since the account was created)
+    throw new HttpError(401, INVALID_CREDENTIALS, {
+      lastPasswordResetAt: user.passwordChangedAt ? user.passwordChangedAt.toISOString() : null,
+    })
   }
 
   if (!user.active) throw new HttpError(403, 'This account has been deactivated. Contact the administrator.')

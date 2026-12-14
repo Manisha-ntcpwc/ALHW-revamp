@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { ShieldCheck, Lock, Loader2, ArrowLeft } from 'lucide-react'
 import { checkResetToken, resetPassword } from '../api/auth'
 import AuthLayout from '../components/AuthLayout'
+import { PORTAL_NAME } from '../config/portal'
 import PasswordRules from '../components/PasswordRules'
 import { Alert } from '../components/ui'
 import { authInputCls, primaryBg } from '../components/styles'
@@ -84,7 +85,7 @@ export default function ResetPasswordPage() {
   }
 
   return (
-    <AuthLayout icon={ShieldCheck} title="Set a New Password" subtitle="ALHW Project Dashboard" footer={backToSignIn}>
+    <AuthLayout icon={ShieldCheck} title="Set a New Password" subtitle={PORTAL_NAME} footer={backToSignIn}>
       {state === 'checking' && (
         <p className="flex items-center justify-center gap-2 text-sm text-black/70">
           <Loader2 size={16} className="animate-spin" aria-hidden="true" /> Checking the link…

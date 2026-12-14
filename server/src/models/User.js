@@ -81,7 +81,7 @@ const User = sequelize.define(
     },
   },
   {
-    tableName: 'users',
+    tableName: 'tbl_user',
     underscored: true,
     timestamps: true,
     defaultScope: {

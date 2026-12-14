@@ -59,10 +59,10 @@ const UserSession = sequelize.define(
     },
   },
   {
-    tableName: 'user_sessions',
+    tableName: 'tbl_user_session',
     underscored: true,
     timestamps: true,
-    indexes: [{ fields: ['user_id'] }],
+    indexes: [{ name: 'tbl_user_session_user_id', fields: ['user_id'] }],
   }
 )
 

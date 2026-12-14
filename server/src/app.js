@@ -10,6 +10,7 @@ const authRoutes = require('./routes/auth.routes')
 const profileRoutes = require('./routes/profile.routes')
 const userRoutes = require('./routes/user.routes')
 const projectRoutes = require('./routes/project.routes')
+const masterRoutes = require('./routes/master.routes')
 
 const app = express()
 
@@ -37,6 +38,7 @@ app.use('/api/auth', authRoutes)
 app.use('/api/profile', requireAuth, profileRoutes)
 app.use('/api/users', requireAuth, userRoutes)
 app.use('/api/projects', requireAuth, projectRoutes)
+app.use('/api/masters', requireAuth, masterRoutes)
 
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }))
 
@@ -49,6 +51,7 @@ app.use((err, req, res, next) => {
     return res.status(400).json({ error: err.errors?.map((e) => e.message).join('; ') || 'Invalid data' })
   }
   if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'Invalid JSON body' })
+  if (err.type === 'entity.too.large') return res.status(413).json({ error: 'The upload is too large' })
 
   // Unexpected: log the detail, never send it to the browser
   console.error(err)

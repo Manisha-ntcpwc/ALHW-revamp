@@ -4,6 +4,8 @@ import {
   ChevronLeft, ChevronRight,
   SlidersHorizontal, Eye, Copy, Download, FileSpreadsheet, FileText,
 } from 'lucide-react'
+import { COPYRIGHT, PORTAL_NAME } from '../config/portal'
+import { cellText } from '../lib/tableText'
 
 // ── Toggle switch (exported for pages) ────────────────────────
 export function Toggle({ checked, onChange, label }) {
@@ -41,10 +43,12 @@ function useDropdown() {
 // ── Export helpers ─────────────────────────────────────────────
 function getExportCols(columns) { return columns.filter((c) => !c.noExport) }
 
+const escapeHtml = (v) => v.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch])
+
 function exportXLSX(title, columns, rows) {
   const cols  = getExportCols(columns)
   const lines = [cols.map((c) => `"${c.label}"`).join(',')]
-  rows.forEach((r) => lines.push(cols.map((c) => `"${String(r[c.key] ?? '')}"`).join(',')))
+  rows.forEach((r) => lines.push(cols.map((c) => `"${cellText(c, r).replace(/"/g, '""')}"`).join(',')))
   const blob = new Blob([lines.join('\n')], { type: 'text/csv' })
   const url  = URL.createObjectURL(blob)
   const a    = Object.assign(document.createElement('a'), { href: url, download: `${title}.csv` })
@@ -55,7 +59,7 @@ function exportXLSX(title, columns, rows) {
 function exportPDF(title, columns, rows) {
   const cols  = getExportCols(columns)
   const th    = cols.map((c) => `<th>${c.label}</th>`).join('')
-  const tbody = rows.map((r) => `<tr>${cols.map((c) => `<td>${r[c.key] ?? ''}</td>`).join('')}</tr>`).join('')
+  const tbody = rows.map((r) => `<tr>${cols.map((c) => `<td>${escapeHtml(cellText(c, r))}</td>`).join('')}</tr>`).join('')
   const html  = `<!DOCTYPE html><html><head><title>${title}</title><style>
     body{font-family:Arial,sans-serif;font-size:11px;margin:20px}
     h2{font-size:14px;margin-bottom:10px;color:#083B5C}
@@ -63,7 +67,7 @@ function exportPDF(title, columns, rows) {
     th{background:#083B5C;color:#fff;padding:7px 10px;text-align:left;font-size:10px;text-transform:uppercase;letter-spacing:.05em}
     td{padding:6px 10px;border-bottom:1px solid #e5e7eb}
     tr:nth-child(even) td{background:#f0f5f9}
-  </style></head><body><h2>${title}</h2><table><thead><tr>${th}</tr></thead><tbody>${tbody}</tbody></table></body></html>`
+  </style></head><body><p style="font-size:10px;color:#4A6880;margin:0">${PORTAL_NAME}</p><h2>${escapeHtml(title)}</h2><table><thead><tr>${th}</tr></thead><tbody>${tbody}</tbody></table><p style="margin-top:14px;font-size:9px;color:#4A6880;text-align:center">${COPYRIGHT}</p></body></html>`
   const w = window.open('', '_blank', 'width=900,height=700')
   w.document.write(html)
   w.document.close()
@@ -74,7 +78,7 @@ function exportPDF(title, columns, rows) {
 function copyToClipboard(columns, rows) {
   const cols   = getExportCols(columns)
   const header = cols.map((c) => c.label).join('\t')
-  const body   = rows.map((r) => cols.map((c) => String(r[c.key] ?? '')).join('\t')).join('\n')
+  const body   = rows.map((r) => cols.map((c) => cellText(c, r)).join('\t')).join('\n')
   navigator.clipboard.writeText(`${header}\n${body}`)
 }
 
@@ -106,6 +110,9 @@ export default function DataTable({
   headerExtras   = null,   // legacy: rendered above toolbar
   filterSlot     = null,   // replaces the Filter button on the left
   toolbarActions = null,   // extra JSX appended after Export on the right
+  panel          = null,   // rendered between the toolbar and the table (e.g. a filter panel)
+  searchPlaceholder = 'Search…',
+  emptyText      = 'No matching records found.',
   onRowUpdate    = null,
 }) {
   const [search,     setSearch]     = useState('')
@@ -119,15 +126,21 @@ export default function DataTable({
   const exportDD  = useDropdown()
   const visibilDD = useDropdown()
 
-  // Sync rows when data prop changes
-  useMemo(() => setRows(data.map((r, i) => ({ ...r, _idx: i }))), [data])
+  // Sync rows when data prop changes, and go back to the first page: a new
+  // set of rows (another tab, a filter) starts from the top
+  const [rowsFor, setRowsFor] = useState(data)
+  if (rowsFor !== data) {
+    setRowsFor(data)
+    setRows(data.map((r, i) => ({ ...r, _idx: i })))
+    setPage(1)
+  }
 
   const visibleCols = columns.filter((c) => !hiddenCols.includes(c.key))
 
   const filtered = useMemo(() => {
     const q = search.toLowerCase()
     return rows.filter((r) =>
-      !q || columns.some((c) => !c.noExport && String(r[c.key] ?? '').toLowerCase().includes(q))
+      !q || columns.some((c) => !c.noExport && cellText(c, r).toLowerCase().includes(q))
     )
   }, [rows, search, columns])
 
@@ -191,7 +204,8 @@ export default function DataTable({
               type="search"
               value={search}
               onChange={(e) => { setSearch(e.target.value); setPage(1) }}
-              placeholder="Search…"
+              placeholder={searchPlaceholder}
+              aria-label="Search table"
               className="h-8 rounded border border-ink/12 bg-ivory pl-7 pr-3 text-xs text-ink placeholder-ink-faint focus:outline-none focus:ring-1 focus:ring-seal"
             />
           </div>
@@ -289,6 +303,8 @@ export default function DataTable({
         </div>
       </div>
 
+      {panel}
+
       {/* ── Table ── */}
       <div className="overflow-x-auto rounded-lg border border-ink/10">
         <table className="w-full min-w-[600px] border-collapse text-sm">
@@ -301,12 +317,12 @@ export default function DataTable({
                 <th
                   key={col.key}
                   style={col.width ? { width: col.width } : {}}
-                  className={`relative px-4 py-3 font-semibold ${col.sortable ? 'cursor-pointer select-none' : ''} ${
+                  className={`relative px-4 py-3 font-semibold ${col.align === 'right' ? 'text-right' : col.align === 'center' ? 'text-center' : ''} ${col.sortable ? 'cursor-pointer select-none' : ''} ${
                     ci > 0 ? 'before:absolute before:left-0 before:top-1/4 before:h-1/2 before:w-px before:bg-cream/25' : ''
                   }`}
                   onClick={() => col.sortable && handleSort(col.key)}
                 >
-                  <span className="flex items-center gap-1.5">
+                  <span className={`flex items-center gap-1.5 ${col.align === 'right' ? 'justify-end' : col.align === 'center' ? 'justify-center' : ''}`}>
                     {col.label}
                     {col.sortable && <SortIcon colKey={col.key} sortKey={sortKey} sortDir={sortDir} />}
                   </span>
@@ -318,7 +334,7 @@ export default function DataTable({
             {pageRows.length === 0 ? (
               <tr>
                 <td colSpan={visibleCols.length} className="px-4 py-12 text-center text-sm text-ink-faint">
-                  No matching records found.
+                  {emptyText}
                 </td>
               </tr>
             ) : (
@@ -328,7 +344,7 @@ export default function DataTable({
                   className={`transition-colors hover:bg-seal/5 ${ri % 2 === 1 ? 'bg-slate/30' : 'bg-ivory'}`}
                 >
                   {visibleCols.map((col) => (
-                    <td key={col.key} className="px-4 py-3 text-sm text-ink-dim">
+                    <td key={col.key} className={`px-4 py-3 text-sm text-ink-dim ${col.align === 'right' ? 'text-right' : col.align === 'center' ? 'text-center' : ''}`}>
                       {col.render ? col.render(row, updateRow) : (row[col.key] ?? '')}
                     </td>
                   ))}

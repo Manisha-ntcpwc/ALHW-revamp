@@ -1,8 +1,15 @@
 # Database scripts
 
-SQL scripts for the tables added for sign-in security, roles, projects and drop requests. Use them when a DBA needs to review or apply the schema by hand, for example on a server where the application's database user may not create tables.
+SQL scripts for the tables added for sign-in security, roles, projects, drop requests and the project stage workbench. Use them when a DBA needs to review or apply the schema by hand, for example on a server where the application's database user may not create tables.
 
-The application does the same on startup: `src/db/upgrade.js` updates an existing `users` table, and `sequelize.sync()` creates any missing table. You don't need the scripts for local development.
+The application does the same on startup: `src/db/upgrade.js` renames old tables and updates existing ones, `sequelize.sync()` creates any missing table, and the master tables are filled when empty. You don't need the scripts for local development.
+
+## Table names
+
+Tables follow the Sagarmanthan Portal's naming:
+
+- **`tbl_`** transaction tables, singular: `tbl_user`, `tbl_user_session`, `tbl_password_reset_token`, `tbl_project`, `tbl_project_drop_request`, `tbl_project_cost_revision`, `tbl_project_substage`, `tbl_project_activity`, `tbl_project_expenditure`, `tbl_project_outcome`, `tbl_project_file`.
+- **`mmt_`** master tables, the choices of the project form: `mmt_funding_category`, `mmt_plan`, `mmt_division`, `mmt_department`, `mmt_island_group`, `mmt_island`, `mmt_outcome_type`, `mmt_outcome_unit`. Each has `<key>_id`, `<key>_name`, `sort_order` and `status` (1 = in use). Add a row to offer a new choice; set `status = 0` to retire one. Projects store the chosen name.
 
 ## SQL Server (`sqlserver/`)
 
@@ -10,14 +17,17 @@ Run them in this order:
 
 | Script | What it does |
 |---|---|
-| `01_users.sql` | Updates `users`: removes the old two-role CHECK constraint, moves "Site Officer" users to "Nodal Officer", and adds `failed_login_count`, `locked_until`, `last_login_at` and `password_changed_at`. On an empty database it creates the table instead. |
-| `02_auth_and_projects.sql` | Creates `user_sessions`, `password_reset_tokens`, `projects` and `project_drop_requests`, with their keys and indexes. |
+| `00_rename_tables.sql` | For a database set up before the renaming: renames the old tables (`users`, `projects`, …) to their `tbl_` names, with their indexes. Changes nothing on an empty or already renamed database. |
+| `01_users.sql` | Updates `tbl_user`: removes the old two-role CHECK constraint, moves "Site Officer" users to "Nodal Officer", and adds `failed_login_count`, `locked_until`, `last_login_at` and `password_changed_at`. On an empty database it creates the table instead. |
+| `02_auth_and_projects.sql` | Creates `tbl_user_session`, `tbl_password_reset_token`, `tbl_project` and `tbl_project_drop_request`, with their keys and indexes. |
 | `03_seed_projects.sql` | Optional. Adds the 18 starting projects. It skips any project code that is already there. |
+| `04_master_tables.sql` | Creates the `mmt_` master tables and fills each empty one with the old portal's choices. |
+| `05_project_records.sql` | Adds the Project Details, tendering and completion columns to `tbl_project` (reference number, brief, scope, funding, plan, division, department, island, latitude/longitude, expected dates, tender calls, awarded cost, actual completion date, closure cost). Drops the old sub-stage revision table and revised date columns, if present. Creates `tbl_project_cost_revision`, `tbl_project_substage` (planned and actual dates), `tbl_project_activity`, `tbl_project_expenditure`, `tbl_project_outcome` and `tbl_project_file`. |
 
 ```bash
-sqlcmd -S <host>,1433 -U <user> -d <database> -C -b -i database/sqlserver/01_users.sql
-sqlcmd -S <host>,1433 -U <user> -d <database> -C -b -i database/sqlserver/02_auth_and_projects.sql
-sqlcmd -S <host>,1433 -U <user> -d <database> -C -b -i database/sqlserver/03_seed_projects.sql
+for f in 00_rename_tables 01_users 02_auth_and_projects 03_seed_projects 04_master_tables 05_project_records; do
+  sqlcmd -S <host>,1433 -U <user> -d <database> -C -b -i database/sqlserver/$f.sql || break
+done
 ```
 
 You can also open the scripts in SSMS or Azure Data Studio and run them there.
@@ -25,5 +35,7 @@ You can also open the scripts in SSMS or Azure Data Studio and run them there.
 - You can run each script more than once. Each step checks first, and each script runs in a transaction, so a failure changes nothing.
 - They create the same tables the application creates. Index names match the ones Sequelize uses, so the server doesn't add duplicate indexes when it starts.
 - Allowed values (roles, stages, statuses, progress 0–100) are checked by the application, not by the database.
+
+Uploaded files (documents, site images, certificates) are not stored in the database. The API keeps them on disk under `UPLOAD_DIR` (default `server/uploads`, at most `UPLOAD_MAX_MB` per file, default 10). Back that folder up with the database. In Docker it is the `uploads` volume.
 
 When a model in `src/models/` changes, update these scripts in the same commit.

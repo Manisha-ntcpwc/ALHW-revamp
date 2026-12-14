@@ -2,7 +2,7 @@ require('dotenv').config()
 const app = require('./src/app')
 const { sequelize, ...models } = require('./src/models')
 const { upgradeDatabase } = require('./src/db/upgrade')
-const { seedIfEmpty, ensureSuperAdmin } = require('./src/seed/bootstrap')
+const { ensureSuperAdmin } = require('./src/db/superAdmin')
 
 const PORT = process.env.PORT || 5000
 
@@ -14,7 +14,6 @@ async function start() {
   await sequelize.sync()
   console.log('Database synced')
 
-  await seedIfEmpty()
   await ensureSuperAdmin()
 
   // Express 5 hands listen errors (e.g. port already in use) to this callback

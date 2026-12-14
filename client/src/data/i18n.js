@@ -17,8 +17,8 @@ export const translations = {
     dropRequests: 'Drop Requests',
     myProfile: 'My Profile',
     signOut: 'Sign Out',
-    heroBrand: 'Andaman Lakshadweep Harbour Works',
-    heroSubtitle: 'Ministry of Ports, Shipping & Waterways · Government of India',
+    heroBrand: 'ALHW Integrated Project Management Portal',
+    heroSubtitle: 'Andaman Lakshadweep Harbour Works · Ministry of Ports, Shipping & Waterways',
     govtLabel: 'Government of India',
   },
   hi: {
@@ -39,8 +39,8 @@ export const translations = {
     dropRequests: 'ड्रॉप अनुरोध',
     myProfile: 'मेरी प्रोफ़ाइल',
     signOut: 'साइन आउट',
-    heroBrand: 'अंडमान लक्षद्वीप हार्बर वर्क्स',
-    heroSubtitle: 'पत्तन, पोत परिवहन और जलमार्ग मंत्रालय · भारत सरकार',
+    heroBrand: 'ALHW Integrated Project Management Portal',
+    heroSubtitle: 'अंडमान लक्षद्वीप हार्बर वर्क्स · पत्तन, पोत परिवहन और जलमार्ग मंत्रालय',
     govtLabel: 'भारत सरकार',
   },
 }
