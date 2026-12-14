@@ -88,7 +88,6 @@ export default function LoginPage() {
               type="text"
               value={identifier}
               onChange={(e) => setIdentifier(e.target.value)}
-              placeholder="e.g. ALHW_20"
               autoComplete="username"
               autoFocus
               className={authInputCls}
