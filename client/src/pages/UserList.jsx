@@ -66,8 +66,8 @@ export default function UserList() {
       report(
         inviteSent ? 'success' : 'warning',
         inviteSent
-          ? `Created ${created.loginId}. A link to set the password has been emailed to ${created.email}.`
-          : `Created ${created.loginId}, but no set-password email was sent (email may be turned off on this server).`
+          ? `Created ${created.userName}. A link to set the password has been emailed to ${created.email}.`
+          : `Created ${created.userName} (${created.email}), but no set-password email was sent (email may be turned off on this server).`
       )
     } catch (err) {
       report('error', `Could not add user: ${err.message}`)
@@ -87,7 +87,6 @@ export default function UserList() {
 
   const columns = [
     { key: '_sno', label: 'S.No', sortable: false, noExport: true, render: (row) => <span className="text-ink-faint">{row._idx + 1}</span> },
-    { key: 'loginId', label: 'Login ID', sortable: true },
     { key: 'userName', label: 'User Name', sortable: true },
     { key: 'designation', label: 'Designation', sortable: true },
     { key: 'role', label: 'Role', sortable: true, render: (row) => <StatusBadge tone={ROLE_TONES[row.role]}>{row.role}</StatusBadge> },

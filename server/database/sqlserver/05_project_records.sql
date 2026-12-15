@@ -8,7 +8,7 @@
   1. Adds the Project Details, tendering and completion columns to tbl_project.
   2. Drops what earlier versions created for revising sub-stage dates:
      tbl_project_substage_revision and tbl_project_substage.revised_start /
-     revised_end.
+     revised_end, and tbl_project.tender_calls (no longer recorded).
   3. Creates the tables for what the stage workbench records per project:
        tbl_project_cost_revision      every change of the project cost
        tbl_project_substage           Prefeasibility / DPR and Tendering / Award dates
@@ -51,7 +51,6 @@ INSERT INTO @columns (name, definition) VALUES
     (N'expected_start_date',    N'DATE NULL'),
     (N'expected_end_date',      N'DATE NULL'),
     -- Tendering / award
-    (N'tender_calls',           N'INT NULL'),
     (N'awarded_cost',           N'DECIMAL(12,2) NULL'),
     -- Completion
     (N'actual_completion_date', N'DATE NULL'),
@@ -89,7 +88,7 @@ BEGIN
         created_at    DATETIMEOFFSET    NOT NULL,
         CONSTRAINT PK_tbl_project_cost_revision PRIMARY KEY (id),
         CONSTRAINT FK_tbl_project_cost_revision_project FOREIGN KEY (project_id) REFERENCES dbo.tbl_project (id),
-        CONSTRAINT FK_tbl_project_cost_revision_revised_by FOREIGN KEY (revised_by) REFERENCES dbo.tbl_user (id)
+        CONSTRAINT FK_tbl_project_cost_revision_revised_by FOREIGN KEY (revised_by) REFERENCES dbo.tbl_user (user_id)
     );
     CREATE INDEX tbl_project_cost_revision_project_id ON dbo.tbl_project_cost_revision (project_id);
     PRINT 'Created table tbl_project_cost_revision';
@@ -112,6 +111,11 @@ BEGIN
     EXEC sp_executesql N'ALTER TABLE dbo.tbl_project_substage DROP COLUMN revised_end;';
     PRINT 'Dropped column tbl_project_substage.revised_end';
 END
+IF COL_LENGTH(N'dbo.tbl_project', N'tender_calls') IS NOT NULL
+BEGIN
+    EXEC sp_executesql N'ALTER TABLE dbo.tbl_project DROP COLUMN tender_calls;';
+    PRINT 'Dropped column tbl_project.tender_calls';
+END
 
 -- One row of the sub-stage date tables: planned and actual dates.
 -- substage is one of prefeasibility | dpr | tendering | award.
@@ -131,7 +135,7 @@ BEGIN
         updated_at     DATETIMEOFFSET    NOT NULL,
         CONSTRAINT PK_tbl_project_substage PRIMARY KEY (id),
         CONSTRAINT FK_tbl_project_substage_project FOREIGN KEY (project_id) REFERENCES dbo.tbl_project (id),
-        CONSTRAINT FK_tbl_project_substage_updated_by FOREIGN KEY (updated_by) REFERENCES dbo.tbl_user (id)
+        CONSTRAINT FK_tbl_project_substage_updated_by FOREIGN KEY (updated_by) REFERENCES dbo.tbl_user (user_id)
     );
     CREATE UNIQUE INDEX tbl_project_substage_project_substage ON dbo.tbl_project_substage (project_id, substage);
     PRINT 'Created table tbl_project_substage';
@@ -154,7 +158,7 @@ BEGIN
         updated_at         DATETIMEOFFSET    NOT NULL,
         CONSTRAINT PK_tbl_project_activity PRIMARY KEY (id),
         CONSTRAINT FK_tbl_project_activity_project FOREIGN KEY (project_id) REFERENCES dbo.tbl_project (id),
-        CONSTRAINT FK_tbl_project_activity_updated_by FOREIGN KEY (updated_by) REFERENCES dbo.tbl_user (id)
+        CONSTRAINT FK_tbl_project_activity_updated_by FOREIGN KEY (updated_by) REFERENCES dbo.tbl_user (user_id)
     );
     CREATE INDEX tbl_project_activity_project_id ON dbo.tbl_project_activity (project_id);
     PRINT 'Created table tbl_project_activity';
@@ -174,7 +178,7 @@ BEGIN
         updated_at     DATETIMEOFFSET    NOT NULL,
         CONSTRAINT PK_tbl_project_expenditure PRIMARY KEY (id),
         CONSTRAINT FK_tbl_project_expenditure_project FOREIGN KEY (project_id) REFERENCES dbo.tbl_project (id),
-        CONSTRAINT FK_tbl_project_expenditure_updated_by FOREIGN KEY (updated_by) REFERENCES dbo.tbl_user (id)
+        CONSTRAINT FK_tbl_project_expenditure_updated_by FOREIGN KEY (updated_by) REFERENCES dbo.tbl_user (user_id)
     );
     CREATE UNIQUE INDEX tbl_project_expenditure_project_year_quarter ON dbo.tbl_project_expenditure (project_id, financial_year, quarter);
     PRINT 'Created table tbl_project_expenditure';
@@ -196,7 +200,7 @@ BEGIN
         updated_at     DATETIMEOFFSET    NOT NULL,
         CONSTRAINT PK_tbl_project_outcome PRIMARY KEY (id),
         CONSTRAINT FK_tbl_project_outcome_project FOREIGN KEY (project_id) REFERENCES dbo.tbl_project (id),
-        CONSTRAINT FK_tbl_project_outcome_updated_by FOREIGN KEY (updated_by) REFERENCES dbo.tbl_user (id)
+        CONSTRAINT FK_tbl_project_outcome_updated_by FOREIGN KEY (updated_by) REFERENCES dbo.tbl_user (user_id)
     );
     CREATE INDEX tbl_project_outcome_project_id ON dbo.tbl_project_outcome (project_id);
     PRINT 'Created table tbl_project_outcome';
@@ -220,7 +224,7 @@ BEGIN
         created_at    DATETIMEOFFSET    NOT NULL,
         CONSTRAINT PK_tbl_project_file PRIMARY KEY (id),
         CONSTRAINT FK_tbl_project_file_project FOREIGN KEY (project_id) REFERENCES dbo.tbl_project (id),
-        CONSTRAINT FK_tbl_project_file_uploaded_by FOREIGN KEY (uploaded_by) REFERENCES dbo.tbl_user (id)
+        CONSTRAINT FK_tbl_project_file_uploaded_by FOREIGN KEY (uploaded_by) REFERENCES dbo.tbl_user (user_id)
     );
     CREATE INDEX tbl_project_file_project_category ON dbo.tbl_project_file (project_id, category);
     PRINT 'Created table tbl_project_file';

@@ -4,7 +4,7 @@ const { checkPassword } = require('../utils/passwordPolicy')
 const { badRequest } = require('../utils/httpError')
 const { pick, requireString, checkPhone } = require('../utils/validate')
 
-// What users may change about themselves. Login ID, email, role and status
+// What users may change about themselves. Email, role and status
 // are managed by the Super Admin.
 const SELF_EDITABLE = ['title', 'userName', 'designation', 'phone']
 

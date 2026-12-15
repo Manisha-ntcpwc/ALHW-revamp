@@ -35,11 +35,6 @@ function BrandPanel() {
             <br />
             Ministry of Ports, Shipping &amp; Waterways
           </p>
-          <div className="mx-auto h-px w-24 opacity-30" style={{ background: 'var(--color-brass-light)' }} />
-          <p className="max-w-xs text-xs leading-relaxed text-cream/40">
-            Integrated Project Management &amp; Monitoring Dashboard for Harbour Infrastructure across Island
-            Territories of India
-          </p>
         </div>
       </div>
 

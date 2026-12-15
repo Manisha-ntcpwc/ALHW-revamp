@@ -8,25 +8,12 @@ const { pick, requireString, parseId, checkPhone } = require('../utils/validate'
 
 const EDITABLE = ['title', 'userName', 'designation', 'email', 'phone', 'role']
 
-// Login IDs follow ALHW_NN, but NN isn't tied to the row id (legacy/seeded
-// users have arbitrary numbers), so the next one is the highest numeric
-// suffix + 1.
-async function nextLoginId() {
-  const users = await User.findAll({ attributes: ['loginId'] })
-  const max = users.reduce((m, u) => {
-    const match = /^ALHW_(\d+)$/.exec(u.loginId || '')
-    const n = match ? parseInt(match[1], 10) : NaN
-    return Number.isFinite(n) && n > m ? n : m
-  }, 0)
-  return `ALHW_${String(max + 1).padStart(2, '0')}`
-}
-
 function checkRole(role) {
   if (role !== undefined && !ALL_ROLES.includes(role)) throw badRequest(`Role must be one of: ${ALL_ROLES.join(', ')}`)
 }
 
 async function ensureEmailFree(email, exceptId) {
-  const existing = await User.findOne({ where: { email } })
+  const existing = await User.findOne({ where: { email: email.trim().toLowerCase() } })
   if (existing && existing.id !== exceptId) throw conflict('A user with this email already exists')
 }
 
@@ -61,20 +48,16 @@ exports.createUser = async (req, res) => {
   await ensureEmailFree(data.email)
 
   let user
-  for (let attempt = 0; attempt < 3; attempt++) {
-    try {
-      user = await User.create({
-        ...data,
-        loginId: await nextLoginId(),
-        password: crypto.randomBytes(24).toString('base64url'),
-        active: true,
-      })
-      break
-    } catch (err) {
-      // Email was checked above, so a unique-constraint error here means
-      // another request took the same login ID: recompute and retry
-      if (err.name !== 'SequelizeUniqueConstraintError' || attempt === 2) throw err
-    }
+  try {
+    user = await User.create({
+      ...data,
+      password: crypto.randomBytes(24).toString('base64url'),
+      active: true,
+    })
+  } catch (err) {
+    // Another request created a user with the same email in the meantime
+    if (err.name === 'SequelizeUniqueConstraintError') throw conflict('A user with this email already exists')
+    throw err
   }
 
   let inviteSent = false
@@ -124,6 +107,7 @@ exports.sendResetLink = async (req, res) => {
   const user = await findUser(req.params.id)
   if (!user.active) throw badRequest('Activate the account before sending a reset link')
   const sent = await issuePasswordReset(user)
+  await user.update({ passwordLastResetBy: req.user.id })
   res.json({
     sent,
     message: sent

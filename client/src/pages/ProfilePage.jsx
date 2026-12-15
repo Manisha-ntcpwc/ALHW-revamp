@@ -49,14 +49,13 @@ function DetailsForm({ user }) {
   return (
     <Card title="My Details">
       <dl className="mb-5 grid grid-cols-1 gap-4 rounded-lg bg-slate p-4 sm:grid-cols-2">
-        <ReadOnly label="Login ID">{user.loginId}</ReadOnly>
         <ReadOnly label="Role">
           <StatusBadge tone="info">{user.role}</StatusBadge>
         </ReadOnly>
         <ReadOnly label="Email">{user.email}</ReadOnly>
         <ReadOnly label="Last sign-in">{formatDateTime(user.lastLoginAt)}</ReadOnly>
       </dl>
-      <p className="mb-4 text-xs text-ink-faint">Login ID, email and role are managed by the Super Admin.</p>
+      <p className="mb-4 text-xs text-ink-faint">Email and role are managed by the Super Admin.</p>
 
       <form onSubmit={handleSubmit} className="flex flex-col gap-4">
         <Alert type={status.type ?? 'info'}>{status.text}</Alert>

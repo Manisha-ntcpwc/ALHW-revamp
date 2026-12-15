@@ -3,6 +3,7 @@ const app = require('./src/app')
 const { sequelize, ...models } = require('./src/models')
 const { upgradeDatabase } = require('./src/db/upgrade')
 const { ensureSuperAdmin } = require('./src/db/superAdmin')
+const { seedLookups } = require('./src/db/lookups')
 
 const PORT = process.env.PORT || 5000
 
@@ -13,6 +14,8 @@ async function start() {
   await upgradeDatabase(sequelize, models)
   await sequelize.sync()
   console.log('Database synced')
+
+  await seedLookups()
 
   await ensureSuperAdmin()
 

@@ -153,7 +153,7 @@ export default function TopNav({ onToggleSidebar }) {
               >
                 <div className="border-b border-cream/10 px-4 py-2.5">
                   <p className="text-xs font-semibold text-cream">{currentUser?.userName}</p>
-                  <p className="text-[10px] text-cream/50">{currentUser?.loginId} · {currentUser?.role}</p>
+                  <p className="text-[10px] text-cream/50">{currentUser?.email} · {currentUser?.role}</p>
                 </div>
                 <button
                   onClick={() => { setUserMenuOpen(false); navigate('/profile') }}

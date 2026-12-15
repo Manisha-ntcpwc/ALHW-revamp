@@ -106,8 +106,14 @@ exports.saveSubstages = async (req, res) => {
   await sequelize.transaction(async (transaction) => {
     for (const [substage, values] of cleaned) {
       const existing = await ProjectSubstage.findOne({ where: { projectId: project.id, substage }, transaction })
-      if (existing) await existing.update({ ...values, updatedBy: req.user.id }, { transaction })
-      else await ProjectSubstage.create({ projectId: project.id, substage, ...values, updatedBy: req.user.id }, { transaction })
+      if (existing) {
+        await existing.update({ ...values, updatedBy: req.user.id }, { transaction })
+      } else {
+        await ProjectSubstage.create(
+          { projectId: project.id, substage, ...values, createdBy: req.user.id, updatedBy: req.user.id },
+          { transaction }
+        )
+      }
     }
   })
 
@@ -191,7 +197,12 @@ exports.createRow = (name) => async (req, res) => {
   const project = await findEditableProject(req.params.id)
   const values = list.clean(req.body)
   await list.check?.(project.id, values)
-  const row = await list.Model.create({ ...values, projectId: project.id, updatedBy: req.user.id })
+  const row = await list.Model.create({
+    ...values,
+    projectId: project.id,
+    ...(list.Model.getAttributes().createdBy && { createdBy: req.user.id }),
+    updatedBy: req.user.id,
+  })
   res.status(201).json(row)
 }
 

@@ -1,10 +1,10 @@
 import { api, publicRequest } from './client'
 import { getAuthState } from '../stores/useAuthStore'
 
-export async function login({ identifier, password, captchaToken }) {
+export async function login({ email, password, captchaToken }) {
   const data = await publicRequest('/auth/login', {
     method: 'POST',
-    body: { identifier, password, captchaToken },
+    body: { email, password, captchaToken },
   })
   getAuthState().signIn(data)
   return data.user

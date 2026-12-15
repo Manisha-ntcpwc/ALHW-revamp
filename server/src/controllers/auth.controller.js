@@ -1,4 +1,3 @@
-const { Op } = require('sequelize')
 const { sequelize, User, UserSession } = require('../models')
 const config = require('../config/auth')
 const { verifyRecaptcha } = require('../services/recaptcha.service')
@@ -8,7 +7,7 @@ const { checkPassword } = require('../utils/passwordPolicy')
 const { HttpError, badRequest, unauthorized } = require('../utils/httpError')
 const { requireString } = require('../utils/validate')
 
-const INVALID_CREDENTIALS = 'Invalid login ID or password'
+const INVALID_CREDENTIALS = 'Invalid email or password'
 const SESSION_ID = /^[0-9a-f-]{36}$/i
 
 function sessionIdFrom(req) {
@@ -36,16 +35,17 @@ async function recordFailedLogin(user) {
 }
 
 exports.login = async (req, res) => {
-  const { identifier, password, captchaToken } = req.body ?? {}
-  if (typeof identifier !== 'string' || !identifier.trim() || typeof password !== 'string' || !password) {
-    throw badRequest('Login ID and password are required')
+  const { email, password, captchaToken } = req.body ?? {}
+  if (typeof email !== 'string' || !email.trim() || typeof password !== 'string' || !password) {
+    throw badRequest('Email and password are required')
   }
 
   await verifyRecaptcha(captchaToken, 'login', req.ip)
 
-  const id = identifier.trim()
+  // Emails are stored in lower case; compare in lower case so the match
+  // does not depend on the database collation
   const user = await User.scope('withSecrets').findOne({
-    where: { [Op.or]: [{ loginId: id }, { email: id }] },
+    where: { email: email.trim().toLowerCase() },
   })
 
   if (!user) throw unauthorized(INVALID_CREDENTIALS)

@@ -35,7 +35,6 @@ const NUMBER_FIELDS = {
   financialProgress: ['Financial Progress', { min: 0, max: 100 }],
   latitude: ['Latitude', { min: -90, max: 90 }],
   longitude: ['Longitude', { min: -180, max: 180 }],
-  tenderCalls: ['Number of Tender Calls', { min: 0, max: 1000, integer: true }],
   awardedCost: ['Awarded Cost', { min: 0 }],
   closureCost: ['Closure Cost', { min: 0 }],
 }
@@ -116,7 +115,12 @@ exports.updateProject = async (req, res) => {
   checkOrder(merged.expectedStartDate, merged.expectedEndDate, 'Expected End Date cannot be before the Expected Start Date')
   checkStageEntry(project, merged)
 
-  await project.update({ ...changes, updatedBy: req.user.id })
+  const stageChanged = changes.stage !== undefined && changes.stage !== project.stage
+  await project.update({
+    ...changes,
+    ...(stageChanged && { stageUpdatedDate: new Date() }),
+    updatedBy: req.user.id,
+  })
   res.json(toResponse(await findProject(project.id)))
 }
 

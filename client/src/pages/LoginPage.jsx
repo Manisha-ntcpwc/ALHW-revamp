@@ -15,7 +15,7 @@ export default function LoginPage() {
   const clearNotice = useAuthStore((s) => s.clearNotice)
   const executeRecaptcha = useRecaptcha()
 
-  const [identifier, setIdentifier] = useState('')
+  const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPass, setShowPass] = useState(false)
   const [error, setError] = useState('')
@@ -28,8 +28,8 @@ export default function LoginPage() {
     clearNotice()
     setError('')
     setLastReset(undefined)
-    if (!identifier.trim() || !password) {
-      setError('Please enter both Login ID and Password.')
+    if (!email.trim() || !password) {
+      setError('Please enter both Email and Password.')
       return
     }
 
@@ -37,7 +37,7 @@ export default function LoginPage() {
     try {
       const captchaToken = await executeRecaptcha('login')
       // On success the auth store changes and the router leaves this page
-      await login({ identifier: identifier.trim(), password, captchaToken })
+      await login({ email: email.trim(), password, captchaToken })
     } catch (err) {
       setError(err?.message || 'Something went wrong. Please try again.')
       if (err?.details && 'lastPasswordResetAt' in err.details) setLastReset(err.details.lastPasswordResetAt)
@@ -78,16 +78,17 @@ export default function LoginPage() {
         </Alert>
 
         <div className="flex flex-col gap-1.5">
-          <label htmlFor="identifier" className="text-xs font-semibold uppercase tracking-wide text-black">
-            Login ID or Email
+          <label htmlFor="email" className="text-xs font-semibold uppercase tracking-wide text-black">
+            Email
           </label>
           <div className="relative">
             <User size={15} strokeWidth={1.8} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-black/50" />
             <input
-              id="identifier"
-              type="text"
-              value={identifier}
-              onChange={(e) => setIdentifier(e.target.value)}
+              id="email"
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="Enter your registered email"
               autoComplete="username"
               autoFocus
               className={authInputCls}

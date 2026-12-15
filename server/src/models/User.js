@@ -12,11 +12,7 @@ const User = sequelize.define(
       type: DataTypes.INTEGER,
       primaryKey: true,
       autoIncrement: true,
-    },
-    loginId: {
-      type: DataTypes.STRING(20),
-      unique: true,
-      field: 'login_id',
+      field: 'user_id',
     },
     password: {
       type: DataTypes.STRING(100),
@@ -48,6 +44,10 @@ const User = sequelize.define(
       allowNull: false,
       unique: true,
       validate: { isEmail: true },
+      // Users sign in with their email: store it trimmed and in lower case
+      set(value) {
+        this.setDataValue('email', typeof value === 'string' ? value.trim().toLowerCase() : value)
+      },
     },
     phone: {
       type: DataTypes.STRING(20),
@@ -74,6 +74,20 @@ const User = sequelize.define(
       allowNull: true,
       field: 'last_login_at',
     },
+    // false until the user sets a password of their own (new accounts start
+    // with a random one)
+    passwordStatus: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: false,
+      field: 'password_status',
+    },
+    // The administrator who last sent this user a password reset link
+    passwordLastResetBy: {
+      type: DataTypes.INTEGER,
+      allowNull: true,
+      field: 'password_last_reset_by',
+    },
     passwordChangedAt: {
       type: DataTypes.DATE,
       allowNull: true,
@@ -94,7 +108,10 @@ const User = sequelize.define(
       beforeSave: async (user) => {
         if (user.changed('password')) {
           user.password = await bcrypt.hash(user.password, BCRYPT_ROUNDS)
-          if (!user.isNewRecord) user.passwordChangedAt = new Date()
+          if (!user.isNewRecord) {
+            user.passwordChangedAt = new Date()
+            user.passwordStatus = true
+          }
         }
       },
     },
@@ -111,9 +128,9 @@ User.prototype.isLocked = function isLocked(now = new Date()) {
 
 // The fields any API response may carry about a user
 User.prototype.toPublic = function toPublic() {
-  const { id, loginId, title, userName, designation, role, email, phone, active, lastLoginAt, createdAt, updatedAt } =
+  const { id, title, userName, designation, role, email, phone, active, lastLoginAt, createdAt, updatedAt } =
     this.get({ plain: true })
-  return { id, loginId, title, userName, designation, role, email, phone, active, lastLoginAt, createdAt, updatedAt }
+  return { id, title, userName, designation, role, email, phone, active, lastLoginAt, createdAt, updatedAt }
 }
 
 module.exports = User
