@@ -5,7 +5,7 @@
   (Nodal Officer, Admin, Super Admin), or creates it on an empty database.
   Safe to run more than once: every step checks before it changes anything.
 
-  Run before 02_auth_and_projects.sql, which references tbl_user(id).
+  Run before 02_auth_and_projects.sql, which references tbl_user(user_id).
 */
 SET XACT_ABORT ON;
 SET NOCOUNT ON;
@@ -17,8 +17,7 @@ BEGIN TRANSACTION;
 IF OBJECT_ID(N'dbo.tbl_user', N'U') IS NULL
 BEGIN
     CREATE TABLE dbo.tbl_user (
-        id                  INT IDENTITY(1,1) NOT NULL,
-        login_id            NVARCHAR(20)      NULL,
+        user_id             INT IDENTITY(1,1) NOT NULL,
         password            NVARCHAR(100)     NOT NULL,   -- bcrypt hash, never plain text
         title               NVARCHAR(10)      NULL,
         user_name           NVARCHAR(120)     NOT NULL,
@@ -33,14 +32,21 @@ BEGIN
         password_changed_at DATETIMEOFFSET    NULL,
         created_at          DATETIMEOFFSET    NOT NULL,
         updated_at          DATETIMEOFFSET    NOT NULL,
-        CONSTRAINT PK_tbl_user PRIMARY KEY (id),
-        CONSTRAINT UQ_tbl_user_login_id UNIQUE (login_id),
+        CONSTRAINT PK_tbl_user PRIMARY KEY (user_id),
         CONSTRAINT UQ_tbl_user_email UNIQUE (email)
     );
     PRINT 'Created table tbl_user';
 END
 ELSE
 BEGIN
+    -- 0. The key column is named user_id, as in the master table spec. Foreign
+    --    keys of other tables follow the rename by themselves.
+    IF COL_LENGTH(N'dbo.tbl_user', N'id') IS NOT NULL AND COL_LENGTH(N'dbo.tbl_user', N'user_id') IS NULL
+    BEGIN
+        EXEC sp_rename N'dbo.tbl_user.id', N'user_id', N'COLUMN';
+        PRINT 'Renamed tbl_user.id to user_id';
+    END
+
     -- 1. The old role column allowed only 'Nodal Officer' and 'Site Officer'
     --    through a CHECK constraint. Drop it; the application checks roles.
     DECLARE @constraint SYSNAME, @sql NVARCHAR(400);
@@ -64,6 +70,31 @@ BEGIN
     -- 2. 'Site Officer' is no longer a role
     UPDATE dbo.tbl_user SET role = N'Nodal Officer' WHERE role = N'Site Officer';
     IF @@ROWCOUNT > 0 PRINT 'Moved Site Officer users to Nodal Officer';
+
+    -- 2b. Users sign in with their email: drop the old login ID column and
+    --     the unique constraint / indexes on it
+    IF COL_LENGTH(N'dbo.tbl_user', N'login_id') IS NOT NULL
+    BEGIN
+        DECLARE @ix SYSNAME, @isConstraint BIT, @dropSql NVARCHAR(400);
+        DECLARE login_ix CURSOR LOCAL FAST_FORWARD FOR
+            SELECT DISTINCT i.name, i.is_unique_constraint FROM sys.indexes i
+            JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id
+            WHERE i.object_id = OBJECT_ID(N'dbo.tbl_user') AND COL_NAME(ic.object_id, ic.column_id) = N'login_id';
+        OPEN login_ix;
+        FETCH NEXT FROM login_ix INTO @ix, @isConstraint;
+        WHILE @@FETCH_STATUS = 0
+        BEGIN
+            SET @dropSql = CASE WHEN @isConstraint = 1
+                THEN N'ALTER TABLE dbo.tbl_user DROP CONSTRAINT ' + QUOTENAME(@ix)
+                ELSE N'DROP INDEX ' + QUOTENAME(@ix) + N' ON dbo.tbl_user' END;
+            EXEC (@dropSql);
+            FETCH NEXT FROM login_ix INTO @ix, @isConstraint;
+        END
+        CLOSE login_ix;
+        DEALLOCATE login_ix;
+        ALTER TABLE dbo.tbl_user DROP COLUMN login_id;
+        PRINT 'Dropped tbl_user.login_id';
+    END
 
     -- 3. Columns for login security
     IF COL_LENGTH(N'dbo.tbl_user', N'failed_login_count') IS NULL

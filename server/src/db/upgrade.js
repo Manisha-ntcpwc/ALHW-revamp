@@ -48,6 +48,20 @@ async function renameTables(sequelize, qi) {
   }
 }
 
+// Columns renamed to the master table spec's names: [table, old, new]. Runs
+// before addMissingColumns, which would otherwise add the new name as a second column.
+const RENAMED_COLUMNS = [['tbl_user', 'id', 'user_id']]
+
+async function renameColumns(qi) {
+  for (const [table, from, to] of RENAMED_COLUMNS) {
+    if (!(await tableExists(qi, table))) continue
+    const existing = await qi.describeTable(table)
+    if (!existing[from] || existing[to]) continue
+    await qi.renameColumn(table, from, to)
+    console.log(`[db] renamed column ${table}.${from} to ${to}`)
+  }
+}
+
 async function tableExists(qi, table) {
   try {
     await qi.describeTable(table)
@@ -85,9 +99,44 @@ async function dropRoleEnum(sequelize) {
 }
 
 // Sub-stage dates are no longer revised: drop the revision history table
-// (old and new name) and the revised date columns of tbl_project_substage
+// (old and new name) and the revised date columns of tbl_project_substage.
+// Users sign in with their email, so tbl_user.login_id is dropped too, and
+// projects no longer record the number of tender calls.
 const REMOVED_TABLES = ['tbl_project_substage_revision', 'project_substage_revisions']
-const REMOVED_COLUMNS = [['tbl_project_substage', ['revised_start', 'revised_end']]]
+const REMOVED_COLUMNS = [
+  ['tbl_project_substage', ['revised_start', 'revised_end']],
+  ['tbl_user', ['login_id']],
+  ['tbl_project', ['tender_calls']],
+]
+
+// SQL Server refuses to drop a column that a unique constraint, index or
+// default still uses: drop those first. (Postgres drops them with the column.)
+async function dropColumnDependencies(sequelize, table, column) {
+  if (sequelize.getDialect() !== 'mssql') return
+  const [indexes] = await sequelize.query(
+    `SELECT DISTINCT i.name, i.is_unique_constraint, i.is_primary_key FROM sys.indexes i
+     JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id
+     WHERE i.object_id = OBJECT_ID(:table) AND COL_NAME(ic.object_id, ic.column_id) = :column`,
+    { replacements: { table, column } }
+  )
+  for (const { name, is_unique_constraint: isConstraint, is_primary_key: isKey } of indexes) {
+    if (isKey) throw new Error(`Cannot drop ${table}.${column}: it is part of the primary key`)
+    await sequelize.query(
+      isConstraint
+        ? `ALTER TABLE ${quoteMssql(table)} DROP CONSTRAINT ${quoteMssql(name)}`
+        : `DROP INDEX ${quoteMssql(name)} ON ${quoteMssql(table)}`
+    )
+  }
+  const [defaults] = await sequelize.query(
+    `SELECT dc.name FROM sys.default_constraints dc
+     JOIN sys.columns c ON c.object_id = dc.parent_object_id AND c.column_id = dc.parent_column_id
+     WHERE dc.parent_object_id = OBJECT_ID(:table) AND c.name = :column`,
+    { replacements: { table, column } }
+  )
+  for (const { name } of defaults) {
+    await sequelize.query(`ALTER TABLE ${quoteMssql(table)} DROP CONSTRAINT ${quoteMssql(name)}`)
+  }
+}
 
 async function dropRemovedSchema(qi) {
   for (const table of REMOVED_TABLES) {
@@ -100,6 +149,7 @@ async function dropRemovedSchema(qi) {
     const existing = await qi.describeTable(table)
     for (const column of columns) {
       if (!existing[column]) continue
+      await dropColumnDependencies(qi.sequelize, table, column)
       await qi.removeColumn(table, column)
       console.log(`[db] dropped column ${table}.${column}`)
     }
@@ -124,6 +174,7 @@ async function addMissingColumns(qi, model) {
 async function upgradeDatabase(sequelize, models) {
   const qi = sequelize.getQueryInterface()
   await renameTables(sequelize, qi)
+  await renameColumns(qi)
   await dropRemovedSchema(qi)
 
   if (await tableExists(qi, 'tbl_user')) {

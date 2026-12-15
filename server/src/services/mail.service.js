@@ -50,9 +50,9 @@ function sendPasswordResetEmail(user, link) {
   return sendMail({
     to: user.email,
     subject: 'ALHW Portal - Reset your password',
-    text: `Dear ${user.userName},\n\nA password reset was requested for your ALHW Portal account (${user.loginId}).\nOpen this link within ${minutes} minutes to choose a new password:\n${link}\n\nThe link works only once. If you did not ask for this, ignore this email; your password stays the same.\n\nThis is an auto-generated email. Please do not reply.`,
+    text: `Dear ${user.userName},\n\nA password reset was requested for your ALHW Portal account (${user.email}).\nOpen this link within ${minutes} minutes to choose a new password:\n${link}\n\nThe link works only once. If you did not ask for this, ignore this email; your password stays the same.\n\nThis is an auto-generated email. Please do not reply.`,
     html: `<p>Dear ${name},</p>
-<p>A password reset was requested for your <strong>ALHW Portal</strong> account (<strong>${escapeHtml(user.loginId)}</strong>).</p>
+<p>A password reset was requested for your <strong>ALHW Portal</strong> account (<strong>${escapeHtml(user.email)}</strong>).</p>
 <p><a href="${escapeHtml(link)}">Choose a new password</a></p>
 <p>The link works once and expires in ${minutes} minutes. If you did not ask for this, ignore this email; your password stays the same.</p>
 <p>This is an auto-generated email. Please do not reply.</p>

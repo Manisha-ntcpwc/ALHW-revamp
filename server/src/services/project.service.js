@@ -3,7 +3,7 @@ const { PROJECT_STATUS, DROP_REQUEST_STATUS } = require('../constants/projects')
 const { conflict, notFound } = require('../utils/httpError')
 const { parseId } = require('../utils/validate')
 
-const userSummary = { model: User, attributes: ['id', 'loginId', 'userName', 'role'] }
+const userSummary = { model: User, attributes: ['id', 'userName', 'email', 'role'] }
 
 const pendingRequest = {
   model: DropRequest,

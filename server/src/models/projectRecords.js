@@ -54,6 +54,7 @@ const ProjectSubstage = sequelize.define(
     actualStart: date(),
     actualEnd: date(),
     notApplicable: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+    createdBy: userRef(),
     updatedBy: userRef(),
   },
   options('tbl_project_substage', [{ name: 'tbl_project_substage_project_substage', unique: true, fields: ['project_id', 'substage'] }])
@@ -85,6 +86,7 @@ const ProjectExpenditure = sequelize.define(
     amount: decimal('amount', 12, 2),
     financialYear: { type: DataTypes.STRING(9), allowNull: false }, // 2026-27
     quarter: { type: DataTypes.STRING(2), allowNull: false }, // Q1..Q4
+    createdBy: userRef(),
     updatedBy: userRef(),
   },
   options('tbl_project_expenditure', [
@@ -125,6 +127,16 @@ const ProjectFile = sequelize.define(
     mimeType: { type: DataTypes.STRING(100), allowNull: false },
     sizeBytes: { type: DataTypes.INTEGER, allowNull: false },
     uploadedBy: userRef(),
+    // Kept for the spec; files are replaced, not edited, so these stay empty for now.
+    // A plain column, not a Sequelize timestamp, so existing rows may leave it empty.
+    updatedBy: userRef(),
+    updatedAt: { type: DataTypes.DATE, allowNull: true, field: 'updated_at' },
+    // 1 = active (the spec's document status)
+    status: {
+      type: sequelize.getDialect() === 'mssql' ? DataTypes.TINYINT : DataTypes.SMALLINT,
+      allowNull: false,
+      defaultValue: 1,
+    },
   },
   options('tbl_project_file', [{ name: 'tbl_project_file_project_category', fields: ['project_id', 'category'] }], appendOnly)
 )

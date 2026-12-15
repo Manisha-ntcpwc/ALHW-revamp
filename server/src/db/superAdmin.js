@@ -8,14 +8,13 @@ const { ROLES } = require('../constants/roles')
 async function ensureSuperAdmin() {
   if (await User.findOne({ where: { role: ROLES.SUPER_ADMIN } })) return
 
-  const { SUPERADMIN_LOGIN_ID, SUPERADMIN_EMAIL, SUPERADMIN_PASSWORD, SUPERADMIN_NAME } = process.env
-  if (!SUPERADMIN_LOGIN_ID || !SUPERADMIN_EMAIL || !SUPERADMIN_PASSWORD) {
-    console.warn('[setup] No Super Admin exists. Set SUPERADMIN_LOGIN_ID, SUPERADMIN_EMAIL and SUPERADMIN_PASSWORD to create one.')
+  const { SUPERADMIN_EMAIL, SUPERADMIN_PASSWORD, SUPERADMIN_NAME } = process.env
+  if (!SUPERADMIN_EMAIL || !SUPERADMIN_PASSWORD) {
+    console.warn('[setup] No Super Admin exists. Set SUPERADMIN_EMAIL and SUPERADMIN_PASSWORD to create one.')
     return
   }
 
   await User.create({
-    loginId: SUPERADMIN_LOGIN_ID,
     email: SUPERADMIN_EMAIL,
     password: SUPERADMIN_PASSWORD,
     userName: SUPERADMIN_NAME || 'Super Admin',
@@ -23,7 +22,7 @@ async function ensureSuperAdmin() {
     role: ROLES.SUPER_ADMIN,
     active: true,
   })
-  console.log(`[setup] created Super Admin ${SUPERADMIN_LOGIN_ID}`)
+  console.log(`[setup] created Super Admin ${SUPERADMIN_EMAIL}`)
 }
 
 module.exports = { ensureSuperAdmin }

@@ -97,7 +97,6 @@ const Project = sequelize.define(
     expectedEndDate: optionalDate(),
 
     // Tendering / award and completion (rupees crore)
-    tenderCalls: { type: DataTypes.INTEGER, allowNull: true },
     awardedCost: decimal('awardedCost', 12, 2),
     actualCompletionDate: optionalDate(),
     closureCost: decimal('closureCost', 12, 2),
@@ -107,6 +106,9 @@ const Project = sequelize.define(
       defaultValue: PROJECT_STATUS.ACTIVE,
       validate: { isIn: [Object.values(PROJECT_STATUS)] },
     },
+    // When the project last moved to another stage
+    stageUpdatedDate: { type: DataTypes.DATE, allowNull: true, field: 'stage_updated_date' },
+    createdBy: { type: DataTypes.INTEGER, allowNull: true, field: 'created_by' },
     updatedBy: {
       type: DataTypes.INTEGER,
       allowNull: true,

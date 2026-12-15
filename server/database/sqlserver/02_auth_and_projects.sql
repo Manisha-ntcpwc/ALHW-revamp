@@ -36,7 +36,7 @@ BEGIN
         created_at          DATETIMEOFFSET NOT NULL,
         updated_at          DATETIMEOFFSET NOT NULL,
         CONSTRAINT PK_tbl_user_session PRIMARY KEY (id),
-        CONSTRAINT FK_tbl_user_session_user FOREIGN KEY (user_id) REFERENCES dbo.tbl_user (id)
+        CONSTRAINT FK_tbl_user_session_user FOREIGN KEY (user_id) REFERENCES dbo.tbl_user (user_id)
     );
     CREATE INDEX tbl_user_session_user_id ON dbo.tbl_user_session (user_id);
     PRINT 'Created table tbl_user_session';
@@ -55,7 +55,7 @@ BEGIN
         updated_at DATETIMEOFFSET    NOT NULL,
         CONSTRAINT PK_tbl_password_reset_token PRIMARY KEY (id),
         CONSTRAINT UQ_tbl_password_reset_token_token_hash UNIQUE (token_hash),
-        CONSTRAINT FK_tbl_password_reset_token_user FOREIGN KEY (user_id) REFERENCES dbo.tbl_user (id)
+        CONSTRAINT FK_tbl_password_reset_token_user FOREIGN KEY (user_id) REFERENCES dbo.tbl_user (user_id)
     );
     CREATE INDEX tbl_password_reset_token_user_id ON dbo.tbl_password_reset_token (user_id);
     PRINT 'Created table tbl_password_reset_token';
@@ -83,7 +83,7 @@ BEGIN
         updated_at             DATETIMEOFFSET    NOT NULL,
         CONSTRAINT PK_tbl_project PRIMARY KEY (id),
         CONSTRAINT UQ_tbl_project_project_code UNIQUE (project_code),
-        CONSTRAINT FK_tbl_project_updated_by FOREIGN KEY (updated_by) REFERENCES dbo.tbl_user (id)
+        CONSTRAINT FK_tbl_project_updated_by FOREIGN KEY (updated_by) REFERENCES dbo.tbl_user (user_id)
     );
     PRINT 'Created table tbl_project';
 END
@@ -104,8 +104,8 @@ BEGIN
         updated_at       DATETIMEOFFSET    NOT NULL,
         CONSTRAINT PK_tbl_project_drop_request PRIMARY KEY (id),
         CONSTRAINT FK_tbl_project_drop_request_project FOREIGN KEY (project_id) REFERENCES dbo.tbl_project (id),
-        CONSTRAINT FK_tbl_project_drop_request_requested_by FOREIGN KEY (requested_by) REFERENCES dbo.tbl_user (id),
-        CONSTRAINT FK_tbl_project_drop_request_decided_by FOREIGN KEY (decided_by) REFERENCES dbo.tbl_user (id)
+        CONSTRAINT FK_tbl_project_drop_request_requested_by FOREIGN KEY (requested_by) REFERENCES dbo.tbl_user (user_id),
+        CONSTRAINT FK_tbl_project_drop_request_decided_by FOREIGN KEY (decided_by) REFERENCES dbo.tbl_user (user_id)
     );
     CREATE INDEX tbl_project_drop_request_project_id ON dbo.tbl_project_drop_request (project_id);
     CREATE INDEX tbl_project_drop_request_status ON dbo.tbl_project_drop_request (status);

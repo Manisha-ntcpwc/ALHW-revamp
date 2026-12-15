@@ -4,7 +4,7 @@ import { Alert } from '../ui'
 import { saveSubstages } from '../../api/projects'
 import { PLANNING_SUBSTAGES, TENDERING_SUBSTAGES, todayIso } from '../../lib/projectWorkflow'
 import { useProjectFiles } from './projectFiles'
-import { FilePick, HighlightCard, SectionHeader, SubStageTable, SubmitBar, WbButton, WbField, wbCellInput, wbInput } from './workbenchUi'
+import { FilePick, SectionHeader, SubStageTable, SubmitBar, WbButton, WbField, wbCellInput, wbInput } from './workbenchUi'
 
 // Every applicable sub-stage has its actual end date
 const allDone = (rows, value = {}) => rows.every((r) => value[r.key]?.notApplicable || value[r.key]?.actualEnd)
@@ -98,13 +98,12 @@ export function TenderingStage({ disabled, isCurrent, onAdvance, ...props }) {
   const { project, saveProject } = props
   const table = useSubstages(TENDERING_SUBSTAGES, props)
   const [awardedCost, setAwardedCost] = useState(project.awardedCost ?? '')
-  const [tenderCalls, setTenderCalls] = useState(project.tenderCalls ?? '')
   const s = useStageStatus()
   const canAdvance = allDone(TENDERING_SUBSTAGES, table.value) && Number(awardedCost) > 0
 
   const save = async () => {
     await table.save()
-    await saveProject({ awardedCost, tenderCalls })
+    await saveProject({ awardedCost })
   }
 
   // The Award of Contract row also takes the awarded cost
@@ -134,11 +133,6 @@ export function TenderingStage({ disabled, isCurrent, onAdvance, ...props }) {
     <div className="space-y-5">
       <SectionHeader icon={Award} title="Under Tendering / Award of Contract" subtitle="Tender schedule, award of contract and the awarded cost" />
       <Alert type={s.status.type ?? 'info'}>{s.status.text}</Alert>
-      <HighlightCard className="max-w-sm">
-        <WbField label="Number of Tender Calls till Date">
-          {(id) => <input id={id} type="number" min="0" step="1" value={tenderCalls} onChange={(e) => setTenderCalls(e.target.value)} disabled={disabled} className={wbInput} />}
-        </WbField>
-      </HighlightCard>
       <SubStageTable rows={rows} value={table.value} onChange={table.setValue} disabled={disabled} />
       <StageFooter
         disabled={disabled}
@@ -151,7 +145,7 @@ export function TenderingStage({ disabled, isCurrent, onAdvance, ...props }) {
         onAdvance={() =>
           s.run(async () => {
             await table.save()
-            await onAdvance('Under Implementation', { awardedCost, tenderCalls })
+            await onAdvance('Under Implementation', { awardedCost })
           }, 'Moved to Under Implementation.')
         }
       />
