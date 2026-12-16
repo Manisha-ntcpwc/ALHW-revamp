@@ -5,8 +5,8 @@ import DataTable from '../components/DataTable'
 import { Alert, PageTitle, StatusBadge } from '../components/ui'
 import { useProjectStore } from '../stores/useProjectStore'
 import { listDropRequests } from '../api/projects'
-import { CRITICALITY_LEVELS, formatCrore } from '../lib/projectStatus'
-import { STAGE_TABS, tabForKey, toListRow } from '../lib/projectStages'
+import { formatCrore } from '../lib/projectStatus'
+import { stageTabs, tabForKey, toListRow } from '../lib/projectStages'
 import { useMasters } from '../stores/useMasterStore'
 import { formatDate } from '../lib/format'
 import { inputCls } from '../components/styles'
@@ -15,7 +15,7 @@ const TAB_ICONS = {
   planning: FileSearch,
   tendering: Gavel,
   implementation: HardHat,
-  completed: CheckCircle2,
+  completion: CheckCircle2,
   dropped: Trash2,
 }
 
@@ -125,7 +125,7 @@ const COLUMNS = {
     { key: 'delayDays', label: 'Project Status', sortable: true, text: (r) => r.scheduleLabel ?? '', render: (r) => <ScheduleCell row={r} /> },
     PHYSICAL, FINANCIAL, ACTION,
   ],
-  completed: [SNO, ID, NAME, REF, money('awardedCost', 'Awarded Cost (₹ Cr)'), money('closureCost', 'Closure Cost (₹ Cr)'), PHYSICAL, FINANCIAL, ACTION],
+  completion: [SNO, ID, NAME, REF, money('awardedCost', 'Awarded Cost (₹ Cr)'), money('closureCost', 'Closure Cost (₹ Cr)'), PHYSICAL, FINANCIAL, ACTION],
   dropped: [
     SNO, ID, NAME, REF,
     money('estimatedCost', 'Estimated Cost (₹ Cr)'),
@@ -160,9 +160,9 @@ const EMPTY_FILTERS = {
 }
 
 // The cost a tab's cost filter works on: the first cost column of the tab
-const COST_KEY = { planning: 'estimatedCost', tendering: 'estimatedCost', implementation: 'awardedCost', completed: 'awardedCost', dropped: 'estimatedCost' }
+const COST_KEY = { planning: 'estimatedCost', tendering: 'estimatedCost', implementation: 'awardedCost', completion: 'awardedCost', dropped: 'estimatedCost' }
 const COST_LABEL = { estimatedCost: 'Estimated Cost (₹ Cr)', awardedCost: 'Awarded Cost (₹ Cr)' }
-const hasProgress = (tab) => tab === 'implementation' || tab === 'completed'
+const hasProgress = (tab) => tab === 'implementation' || tab === 'completion'
 
 const inRange = (value, min, max) => {
   if (min === '' && max === '') return true
@@ -245,7 +245,7 @@ function FilterPanel({ tab, filters, setFilter, islands, onReset }) {
         <SelectField id="f-funding" label="Funding Agency Category" value={filters.fundingCategory} onChange={(v) => setFilter('fundingCategory', v)} options={masters.fundingCategories} />
         <SelectField id="f-island-group" label="Island Group" value={filters.islandGroup} onChange={(v) => setFilter('islandGroup', v)} options={masters.islandGroups} />
         <SelectField id="f-island" label="Island" value={filters.island} onChange={(v) => setFilter('island', v)} options={islands} />
-        <SelectField id="f-criticality" label="Criticality" value={filters.criticality} onChange={(v) => setFilter('criticality', v)} options={CRITICALITY_LEVELS} />
+        <SelectField id="f-criticality" label="Criticality" value={filters.criticality} onChange={(v) => setFilter('criticality', v)} options={masters.criticalities} />
         {tab === 'implementation' && (
           <div>
             <label htmlFor="f-schedule" className={labelCls}>Project Status</label>
@@ -286,10 +286,10 @@ function FilterPanel({ tab, filters, setFilter, islands, onReset }) {
 
 // ── Stage tabs ─────────────────────────────────────────────────
 
-function StageTabs({ active, counts, onChange }) {
+function StageTabs({ tabs, active, counts, onChange }) {
   return (
     <div role="tablist" aria-label="Project stage" className="mb-4 flex overflow-x-auto border-b border-ink/10">
-      {STAGE_TABS.map((tab) => {
+      {tabs.map((tab) => {
         const selected = tab.key === active
         const Icon = TAB_ICONS[tab.key]
         const isDropped = tab.key === 'dropped'
@@ -330,7 +330,10 @@ function StageTabs({ active, counts, onChange }) {
 export default function ProjectList() {
   const { projects, loaded, loading, error, fetchProjects } = useProjectStore()
   const [searchParams, setSearchParams] = useSearchParams()
-  const activeTab = tabForKey(searchParams.get('stage')).key
+  const { stages, ready: mastersReady, error: mastersError } = useMasters()
+  const tabs = useMemo(() => stageTabs(stages), [stages])
+  const tab = tabForKey(tabs, searchParams.get('stage'))
+  const activeTab = tab.key
   const [filters, setFilters] = useState(EMPTY_FILTERS)
   const [filtersOpen, setFiltersOpen] = useState(false)
   // Approved drop requests, for the Dropped tab's reason and date (by project id)
@@ -358,8 +361,8 @@ export default function ProjectList() {
 
   // Fields entered in the project form that the server does not store yet
   const allRows = useMemo(
-    () => projects.map((p) => toListRow(p, dropDecisions)),
-    [projects, dropDecisions]
+    () => projects.map((p) => toListRow(p, stages, dropDecisions)),
+    [projects, stages, dropDecisions]
   )
 
   const counts = useMemo(() => {
@@ -383,9 +386,8 @@ export default function ProjectList() {
   const setFilter = (key, value) => setFilters((f) => ({ ...f, [key]: value, ...(key === 'islandGroup' ? { island: '' } : {}) }))
   const resetFilters = () => setFilters(EMPTY_FILTERS)
   const filterCount = activeFilterCount(filters, activeTab)
-  const tab = tabForKey(activeTab)
 
-  const changeTab = (key) => setSearchParams(key === STAGE_TABS[0].key ? {} : { stage: key }, { replace: true })
+  const changeTab = (key) => setSearchParams(key === tabs[0].key ? {} : { stage: key }, { replace: true })
 
   const filterSlot = (
     <div className="flex items-center gap-2">
@@ -432,12 +434,12 @@ export default function ProjectList() {
     <section className="p-3 sm:p-5 lg:p-6">
       <PageTitle title="Project List" subtitle="Central Plan Works — All projects under ALHW" />
       <div className="rounded-xl border border-ink/10 bg-ivory p-3 shadow-sm sm:p-5">
-        <StageTabs active={activeTab} counts={counts} onChange={changeTab} />
+        {mastersReady && <StageTabs tabs={tabs} active={activeTab} counts={counts} onChange={changeTab} />}
         <Alert type="error" className="mb-3">
-          {error && `Could not load projects: ${error}`}
+          {error ? `Could not load projects: ${error}` : mastersError && `Could not load the choice lists: ${mastersError}`}
         </Alert>
         <div id="project-tabpanel" role="tabpanel" aria-label={tab.label}>
-          {!loaded && loading ? (
+          {mastersError ? null : !mastersReady || (!loaded && loading) ? (
             <p className="py-8 text-center text-sm text-ink-dim">Loading projects…</p>
           ) : (
             <DataTable

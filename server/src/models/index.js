@@ -48,6 +48,9 @@ for (const [Model, as, userKey] of [
 
 // Master tables
 masters.MmtIsland.belongsTo(masters.MmtIslandGroup, { foreignKey: 'islandGroupId', as: 'islandGroup', ...noCascade })
+masters.MmtProjectSubstage.belongsTo(masters.MmtProjectStage, { foreignKey: 'stageId', as: 'stage', ...noCascade })
+ProjectSubstage.belongsTo(masters.MmtProjectSubstage, { foreignKey: 'substageId', as: 'master', ...noCascade })
+ProjectFile.belongsTo(masters.MmtProjectSubstage, { foreignKey: 'substageId', as: 'master', ...noCascade })
 
 const { MASTERS, ...masterModels } = masters
 

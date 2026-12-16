@@ -1,6 +1,6 @@
 const { DataTypes } = require('sequelize')
 const sequelize = require('../config/database')
-const { PROJECT_STAGES, CRITICALITY_LEVELS, PROJECT_STATUS } = require('../constants/projects')
+const { PROJECT_STATUS } = require('../constants/projects')
 
 // DECIMAL comes back as a string on some drivers: hand out a number
 const decimal = (name, precision, scale, extra = {}) => ({
@@ -52,16 +52,15 @@ const Project = sequelize.define(
         return value === null || value === undefined ? value : Number(value)
       },
     },
+    // Stage and criticality are checked against their master tables by the controller
     stage: {
       type: DataTypes.STRING(40),
       allowNull: false,
-      validate: { isIn: { args: [PROJECT_STAGES], msg: 'Unknown project stage' } },
     },
     criticality: {
       type: DataTypes.STRING(40),
       allowNull: false,
       defaultValue: 'Not Available',
-      validate: { isIn: { args: [CRITICALITY_LEVELS], msg: 'Unknown criticality' } },
     },
     location: {
       type: DataTypes.STRING(150),

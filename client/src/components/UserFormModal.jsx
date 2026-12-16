@@ -1,8 +1,7 @@
 import { useState, useEffect } from 'react'
 import { X } from 'lucide-react'
-import { ALL_ROLES, ROLES } from '../constants/roles'
-
-const TITLES = ['--Select Title--', 'Mr.', 'Mrs.', 'Ms.', 'Dr.', 'Er.']
+import { ROLES } from '../constants/roles'
+import { useMasters, withCurrent } from '../stores/useMasterStore'
 
 function Field({ label, required, children }) {
   return (
@@ -24,6 +23,7 @@ const selectCls =
 
 // ── Edit User Modal ────────────────────────────────────────────
 export function EditUserModal({ user, isSelf = false, onClose, onSave }) {
+  const { userRoles: roles } = useMasters()
   const [form, setForm] = useState({
     userName:    user?.userName    ?? '',
     designation: user?.designation ?? '',
@@ -70,7 +70,7 @@ export function EditUserModal({ user, isSelf = false, onClose, onSave }) {
           </Field>
           <Field label="Role" required>
             <select value={form.role} onChange={set('role')} disabled={isSelf} className={selectCls}>
-              {ALL_ROLES.map((r) => <option key={r}>{r}</option>)}
+              {withCurrent(roles, form.role).map((r) => <option key={r}>{r}</option>)}
             </select>
           </Field>
         </div>
@@ -82,6 +82,7 @@ export function EditUserModal({ user, isSelf = false, onClose, onSave }) {
 
 // ── Add User Modal ─────────────────────────────────────────────
 export function AddUserModal({ onClose, onSave }) {
+  const { userRoles: roles, titles } = useMasters()
   const [form, setForm] = useState({
     title:       '',
     userName:    '',
@@ -95,7 +96,7 @@ export function AddUserModal({ onClose, onSave }) {
 
   const handleSubmit = (e) => {
     e.preventDefault()
-    if (!form.title || form.title === '--Select Title--') return
+    if (!form.title) return
     onSave(form)
     onClose()
   }
@@ -106,7 +107,8 @@ export function AddUserModal({ onClose, onSave }) {
         <div className="grid grid-cols-1 gap-x-5 gap-y-4 sm:grid-cols-2">
           <Field label="Title" required>
             <select value={form.title} onChange={set('title')} required className={selectCls}>
-              {TITLES.map((t) => <option key={t} value={t === '--Select Title--' ? '' : t}>{t}</option>)}
+              <option value="">--Select Title--</option>
+              {titles.map((t) => <option key={t}>{t}</option>)}
             </select>
           </Field>
           <Field label="Name" required>
@@ -117,7 +119,7 @@ export function AddUserModal({ onClose, onSave }) {
           </Field>
           <Field label="Role" required>
             <select value={form.role} onChange={set('role')} className={selectCls}>
-              {ALL_ROLES.map((r) => <option key={r}>{r}</option>)}
+              {withCurrent(roles, form.role).map((r) => <option key={r}>{r}</option>)}
             </select>
           </Field>
           <Field label="Email" required>

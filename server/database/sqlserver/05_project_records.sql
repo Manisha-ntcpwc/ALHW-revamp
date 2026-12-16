@@ -118,7 +118,8 @@ BEGIN
 END
 
 -- One row of the sub-stage date tables: planned and actual dates.
--- substage is one of prefeasibility | dpr | tendering | award.
+-- substage is one of prefeasibility | dpr | tendering | award;
+-- 07_lists_from_database.sql replaces it with substage_id.
 IF OBJECT_ID(N'dbo.tbl_project_substage', N'U') IS NULL
 BEGIN
     CREATE TABLE dbo.tbl_project_substage (

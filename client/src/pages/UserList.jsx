@@ -6,11 +6,13 @@ import { Alert, PageTitle, StatusBadge } from '../components/ui'
 import { primaryBg } from '../components/styles'
 import { listUsers, createUser, updateUser, setUserStatus, sendResetLink } from '../api/users'
 import { useAuthStore } from '../stores/useAuthStore'
-import { ALL_ROLES, ROLES } from '../constants/roles'
+import { ROLES } from '../constants/roles'
+import { useMasters } from '../stores/useMasterStore'
 
 const ROLE_TONES = { [ROLES.SUPER_ADMIN]: 'danger', [ROLES.ADMIN]: 'warning', [ROLES.NODAL_OFFICER]: 'info' }
 
 export default function UserList() {
+  const { userRoles: roles, error: mastersError } = useMasters()
   const currentUserId = useAuthStore((s) => s.user?.id)
   const [users, setUsers] = useState([])
   const [loading, setLoading] = useState(true)
@@ -158,7 +160,7 @@ export default function UserList() {
         className="cursor-pointer bg-transparent text-xs font-semibold text-ink focus:outline-none"
       >
         <option value="All">All Roles</option>
-        {ALL_ROLES.map((r) => (
+        {roles.map((r) => (
           <option key={r}>{r}</option>
         ))}
       </select>
@@ -181,6 +183,9 @@ export default function UserList() {
       <PageTitle title="User Management" subtitle="Manage system users, roles and access" />
 
       <div className="rounded-xl border border-ink/10 bg-ivory p-3 shadow-sm sm:p-5">
+        <Alert type="error" className="mb-3">
+          {mastersError && `Could not load the role and title lists: ${mastersError}`}
+        </Alert>
         <Alert type={feedback.type ?? 'info'} className="mb-3">
           {feedback.text}
         </Alert>

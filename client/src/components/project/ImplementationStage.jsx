@@ -4,7 +4,7 @@ import { Alert } from '../ui'
 import { createProjectRow, deleteProjectRow, updateProjectRow } from '../../api/projects'
 import { formatCrore } from '../../lib/projectStatus'
 import { formatDate, formatDateTime } from '../../lib/format'
-import { QUARTERS, financialYears, todayIso } from '../../lib/projectWorkflow'
+import { financialYears, todayIso } from '../../lib/projectWorkflow'
 import { useMasters, withCurrent } from '../../stores/useMasterStore'
 import { formatBytes, rowCode, useProjectFiles } from './projectFiles'
 import { FilePick, HighlightCard, Modal, SectionHeader, SelectInput, WbButton, WbField, WbTable, wbInput } from './workbenchUi'
@@ -229,6 +229,7 @@ function MilestonesTab(props) {
 }
 
 function ExpenditureTab(props) {
+  const { quarters } = useMasters()
   const { project, disabled } = props
   const list = useServerList(props, 'expenditures')
   const [editing, setEditing] = useState(null)
@@ -277,7 +278,7 @@ function ExpenditureTab(props) {
           fields={[
             { key: 'amount', label: 'Expenditure (₹ Cr)', type: 'number', min: 0, step: '0.01', required: true, wide: true },
             { key: 'financialYear', label: 'Financial Year', options: financialYears(), required: true },
-            { key: 'quarter', label: 'Quarter', options: QUARTERS, required: true },
+            { key: 'quarter', label: 'Quarter', options: withCurrent(quarters, editing.quarter), required: true },
           ]}
           validate={(f) =>
             !(Number(f.amount) > 0)

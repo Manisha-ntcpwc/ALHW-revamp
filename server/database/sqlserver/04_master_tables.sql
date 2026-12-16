@@ -118,7 +118,7 @@ END
 IF NOT EXISTS (SELECT 1 FROM dbo.mmt_user_role)
 BEGIN
     INSERT INTO dbo.mmt_user_role (role_name, role_code, sort_order, status, created_by)
-    VALUES (N'SUPER ADMIN', N'SA', 1, 1, 0),
+    VALUES (N'Super Admin', N'SA', 1, 1, 0),
            (N'Admin', N'ADMN', 2, 1, 0),
            (N'Nodal Officer', N'NO', 3, 1, 0);
     PRINT 'Added 3 rows to mmt_user_role';

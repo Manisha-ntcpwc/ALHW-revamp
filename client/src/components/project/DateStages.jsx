@@ -2,12 +2,16 @@ import { useState } from 'react'
 import { ArrowRight, Award, ClipboardCheck, FileSearch, Save } from 'lucide-react'
 import { Alert } from '../ui'
 import { saveSubstages } from '../../api/projects'
-import { PLANNING_SUBSTAGES, TENDERING_SUBSTAGES, todayIso } from '../../lib/projectWorkflow'
+import { projectStageOf, todayIso } from '../../lib/projectWorkflow'
+import { useMasters } from '../../stores/useMasterStore'
 import { useProjectFiles } from './projectFiles'
 import { FilePick, SectionHeader, SubStageTable, SubmitBar, WbButton, WbField, wbCellInput, wbInput } from './workbenchUi'
 
 // Every applicable sub-stage has its actual end date
-const allDone = (rows, value = {}) => rows.every((r) => value[r.key]?.notApplicable || value[r.key]?.actualEnd)
+const allDone = (rows, value = {}) => rows.length > 0 && rows.every((r) => value[r.key]?.notApplicable || value[r.key]?.actualEnd)
+
+// The sub-stages a stage's screen shows, from the master table
+const substagesOf = (substages, stageKey) => substages.filter((s) => s.stageKey === stageKey)
 
 const SUBSTAGE_FIELDS = ['plannedStart', 'plannedEnd', 'actualStart', 'actualEnd', 'notApplicable']
 
@@ -65,27 +69,30 @@ function StageFooter({ disabled, isCurrent, busy, canAdvance, advanceLabel, adva
 // ── Stage 1: Prefeasibility Survey / DPR Preparation ──────────
 
 export function PlanningStage({ disabled, isCurrent, onAdvance, ...props }) {
-  const table = useSubstages(PLANNING_SUBSTAGES, props)
+  const { stages, substages } = useMasters()
+  const rows = substagesOf(substages, 'planning')
+  const nextStage = projectStageOf(stages, 'tendering')
+  const table = useSubstages(rows, props)
   const s = useStageStatus()
 
   return (
     <div className="space-y-5">
       <SectionHeader icon={FileSearch} title="Prefeasibility Survey / DPR Preparation" subtitle="Planned and actual dates of each sub-stage, with its document" />
       <Alert type={s.status.type ?? 'info'}>{s.status.text}</Alert>
-      <SubStageTable rows={PLANNING_SUBSTAGES} value={table.value} onChange={table.setValue} disabled={disabled} />
+      <SubStageTable rows={rows} value={table.value} onChange={table.setValue} disabled={disabled} />
       <StageFooter
         disabled={disabled}
         isCurrent={isCurrent}
         busy={s.busy}
-        canAdvance={allDone(PLANNING_SUBSTAGES, table.value)}
-        advanceLabel="Submit & move to Under Tendering"
+        canAdvance={allDone(rows, table.value)}
+        advanceLabel={`Submit & move to ${nextStage}`}
         advanceHint="Enter the actual end date of every sub-stage to move to tendering."
         onSave={() => s.run(table.save, 'Sub-stage dates saved.')}
         onAdvance={() =>
           s.run(async () => {
             await table.save()
-            await onAdvance('Under Tendering')
-          }, 'Moved to Under Tendering.')
+            await onAdvance('tendering')
+          }, `Moved to ${nextStage}.`)
         }
       />
     </div>
@@ -96,10 +103,13 @@ export function PlanningStage({ disabled, isCurrent, onAdvance, ...props }) {
 
 export function TenderingStage({ disabled, isCurrent, onAdvance, ...props }) {
   const { project, saveProject } = props
-  const table = useSubstages(TENDERING_SUBSTAGES, props)
+  const { stages, substages } = useMasters()
+  const tenderingRows = substagesOf(substages, 'tendering')
+  const nextStage = projectStageOf(stages, 'implementation')
+  const table = useSubstages(tenderingRows, props)
   const [awardedCost, setAwardedCost] = useState(project.awardedCost ?? '')
   const s = useStageStatus()
-  const canAdvance = allDone(TENDERING_SUBSTAGES, table.value) && Number(awardedCost) > 0
+  const canAdvance = allDone(tenderingRows, table.value) && Number(awardedCost) > 0
 
   const save = async () => {
     await table.save()
@@ -107,7 +117,7 @@ export function TenderingStage({ disabled, isCurrent, onAdvance, ...props }) {
   }
 
   // The Award of Contract row also takes the awarded cost
-  const rows = TENDERING_SUBSTAGES.map((r) =>
+  const rows = tenderingRows.map((r) =>
     r.key === 'award'
       ? {
           ...r,
@@ -139,14 +149,14 @@ export function TenderingStage({ disabled, isCurrent, onAdvance, ...props }) {
         isCurrent={isCurrent}
         busy={s.busy}
         canAdvance={canAdvance}
-        advanceLabel="Submit & move to Under Implementation"
+        advanceLabel={`Submit & move to ${nextStage}`}
         advanceHint="Enter the actual end dates and the awarded cost to move to implementation."
         onSave={() => s.run(save, 'Tendering details saved.')}
         onAdvance={() =>
           s.run(async () => {
             await table.save()
-            await onAdvance('Under Implementation', { awardedCost })
-          }, 'Moved to Under Implementation.')
+            await onAdvance('implementation', { awardedCost })
+          }, `Moved to ${nextStage}.`)
         }
       />
     </div>
@@ -162,7 +172,8 @@ export function CompletionStage({ project, saveProject, disabled, isCurrent, onA
     closureCost: project.closureCost ?? '',
   })
   const s = useStageStatus()
-  const done = project.stage === 'Project Completed'
+  const { stages } = useMasters()
+  const done = project.stage === projectStageOf(stages, 'completion')
   const valid = form.actualCompletionDate && Number(form.closureCost) > 0
 
   return (
@@ -220,7 +231,7 @@ export function CompletionStage({ project, saveProject, disabled, isCurrent, onA
         advanceLabel="Submit Completion"
         advanceHint="Enter the actual completion date and the closure cost to mark the project completed."
         onSave={() => s.run(() => saveProject(form), 'Completion details saved.')}
-        onAdvance={() => s.run(() => onAdvance('Project Completed', { ...form, physicalProgress: 100 }), 'Project marked as completed.')}
+        onAdvance={() => s.run(() => onAdvance('completion', { ...form, physicalProgress: 100 }), 'Project marked as completed.')}
       />
     </div>
   )

@@ -3,6 +3,7 @@
 // new columns, drops removed ones and replaces the old two-role rule. Every step checks first and
 // is safe to run on every start.
 const { ROLES } = require('../constants/roles')
+const { seedStages } = require('./lookups')
 
 const LEGACY_ROLE = 'Site Officer'
 
@@ -111,30 +112,31 @@ const REMOVED_COLUMNS = [
 
 // SQL Server refuses to drop a column that a unique constraint, index or
 // default still uses: drop those first. (Postgres drops them with the column.)
-async function dropColumnDependencies(sequelize, table, column) {
+async function dropColumnDependencies(sequelize, table, column, transaction) {
   if (sequelize.getDialect() !== 'mssql') return
   const [indexes] = await sequelize.query(
     `SELECT DISTINCT i.name, i.is_unique_constraint, i.is_primary_key FROM sys.indexes i
      JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id
      WHERE i.object_id = OBJECT_ID(:table) AND COL_NAME(ic.object_id, ic.column_id) = :column`,
-    { replacements: { table, column } }
+    { replacements: { table, column }, transaction }
   )
   for (const { name, is_unique_constraint: isConstraint, is_primary_key: isKey } of indexes) {
     if (isKey) throw new Error(`Cannot drop ${table}.${column}: it is part of the primary key`)
     await sequelize.query(
       isConstraint
         ? `ALTER TABLE ${quoteMssql(table)} DROP CONSTRAINT ${quoteMssql(name)}`
-        : `DROP INDEX ${quoteMssql(name)} ON ${quoteMssql(table)}`
+        : `DROP INDEX ${quoteMssql(name)} ON ${quoteMssql(table)}`,
+      { transaction }
     )
   }
   const [defaults] = await sequelize.query(
     `SELECT dc.name FROM sys.default_constraints dc
      JOIN sys.columns c ON c.object_id = dc.parent_object_id AND c.column_id = dc.parent_column_id
      WHERE dc.parent_object_id = OBJECT_ID(:table) AND c.name = :column`,
-    { replacements: { table, column } }
+    { replacements: { table, column }, transaction }
   )
   for (const { name } of defaults) {
-    await sequelize.query(`ALTER TABLE ${quoteMssql(table)} DROP CONSTRAINT ${quoteMssql(name)}`)
+    await sequelize.query(`ALTER TABLE ${quoteMssql(table)} DROP CONSTRAINT ${quoteMssql(name)}`, { transaction })
   }
 }
 
@@ -171,6 +173,56 @@ async function addMissingColumns(qi, model) {
   }
 }
 
+// These tables used to hold the sub-stage's key as text (substage); they now
+// hold the id of its mmt_project_substage row: [table, every row has one].
+const SUBSTAGE_TABLES = [
+  ['tbl_project_substage', true],
+  ['tbl_project_file', false],
+]
+
+// Each table changes completely or not at all: a key with no master row stops
+// the start, with that table left as it was.
+async function migrateSubstageIds(sequelize, qi, { MmtProjectStage, MmtProjectSubstage }) {
+  const { type } = MmtProjectSubstage.getAttributes().id
+  for (const [table, required] of SUBSTAGE_TABLES) {
+    if (!(await tableExists(qi, table))) continue
+    const existing = await qi.describeTable(table)
+    if (!existing.substage) continue
+
+    await MmtProjectStage.sync()
+    await addMissingColumns(qi, MmtProjectStage)
+    await MmtProjectSubstage.sync()
+    await seedStages()
+
+    await sequelize.transaction(async (transaction) => {
+      if (!existing.substage_id) await qi.addColumn(table, 'substage_id', { type, allowNull: true }, { transaction })
+      await sequelize.query(
+        `UPDATE ${table} SET substage_id =
+           (SELECT m.substage_id FROM mmt_project_substage m WHERE m.substage_key = ${table}.substage)`,
+        { transaction }
+      )
+      const [unknown] = await sequelize.query(
+        `SELECT DISTINCT substage FROM ${table} WHERE substage IS NOT NULL AND substage_id IS NULL`,
+        { transaction }
+      )
+      if (unknown.length) {
+        throw new Error(`${table} has sub-stages that are not in mmt_project_substage: ${unknown.map((r) => r.substage).join(', ')}`)
+      }
+      if (required) await qi.changeColumn(table, 'substage_id', { type, allowNull: false }, { transaction })
+      await dropColumnDependencies(sequelize, table, 'substage', transaction)
+      await qi.removeColumn(table, 'substage', { transaction })
+      await qi.addConstraint(table, {
+        type: 'foreign key',
+        name: `FK_${table}_substage`,
+        fields: ['substage_id'],
+        references: { table: 'mmt_project_substage', field: 'substage_id' },
+        transaction,
+      })
+    })
+    console.log(`[db] ${table}: replaced substage (text) with substage_id`)
+  }
+}
+
 async function upgradeDatabase(sequelize, models) {
   const qi = sequelize.getQueryInterface()
   await renameTables(sequelize, qi)
@@ -185,6 +237,9 @@ async function upgradeDatabase(sequelize, models) {
     const changed = typeof meta === 'number' ? meta : meta?.rowCount
     if (changed) console.log(`[db] moved ${changed} '${LEGACY_ROLE}' user(s) to '${ROLES.NODAL_OFFICER}'`)
   }
+
+  // Before addMissingColumns, which cannot add a required column to a table with rows
+  await migrateSubstageIds(sequelize, qi, models)
 
   for (const model of Object.values(models)) {
     if (typeof model?.getTableName === 'function') await addMissingColumns(qi, model)

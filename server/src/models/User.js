@@ -1,7 +1,7 @@
 const { DataTypes } = require('sequelize')
 const bcrypt = require('bcryptjs')
 const sequelize = require('../config/database')
-const { ALL_ROLES, ROLES } = require('../constants/roles')
+const { ROLES } = require('../constants/roles')
 
 const BCRYPT_ROUNDS = 12
 
@@ -31,13 +31,12 @@ const User = sequelize.define(
       type: DataTypes.STRING(150),
       allowNull: true,
     },
-    // A plain string checked by the model (not a database ENUM), so adding a
-    // role later needs no schema change
+    // A plain string (not a database ENUM), checked against mmt_user_role by
+    // the controller, so adding a role later needs no schema change
     role: {
       type: DataTypes.STRING(30),
       allowNull: false,
       defaultValue: ROLES.NODAL_OFFICER,
-      validate: { isIn: { args: [ALL_ROLES], msg: `Role must be one of: ${ALL_ROLES.join(', ')}` } },
     },
     email: {
       type: DataTypes.STRING(150),

@@ -4,6 +4,7 @@ import { Alert, PageTitle } from '../components/ui'
 import { primaryBg } from '../components/styles'
 import { Toggle } from '../components/DataTable'
 import { useAuthStore } from '../stores/useAuthStore'
+import { useMasterStore } from '../stores/useMasterStore'
 import { listMaster, createMaster, updateMaster } from '../api/masters'
 
 const PAGE_SIZE = 10
@@ -15,13 +16,18 @@ const MASTER_TYPES = [
   { key: 'divisions', label: 'Division' },
   { key: 'departments', label: 'Department' },
   { key: 'islands', label: 'Island' },
+  { key: 'criticalities', label: 'Criticality' },
+  { key: 'titles', label: 'Title' },
   { key: 'userRoles', label: 'Role' },
 ]
 
 // Fields of the Add / Edit dialog, per master. Anything not listed gets just a name.
 const FORM_FIELDS = {
+  // As long as the columns they are saved in
+  criticalities: [{ key: 'name', label: 'Criticality Name', required: true, maxLength: 40 }],
+  titles: [{ key: 'name', label: 'Title Name', required: true, maxLength: 10 }],
   userRoles: [
-    { key: 'name', label: 'Role Name', required: true, maxLength: 100 },
+    { key: 'name', label: 'Role Name', required: true, maxLength: 30 },
     { key: 'roleCode', label: 'Role Code', required: true, maxLength: 50, upper: true },
   ],
   islands: [
@@ -183,7 +189,11 @@ export default function MasterManagementPage() {
 
   const groupName = (id) => groups.find((g) => g.id === id)?.name
 
-  const replaceRow = (saved) => setRows((prev) => prev.map((r) => (r.id === saved.id ? saved : r)))
+  const invalidateMasters = useMasterStore((s) => s.invalidate)
+  const replaceRow = (saved) => {
+    setRows((prev) => prev.map((r) => (r.id === saved.id ? saved : r)))
+    invalidateMasters()
+  }
 
   // Status toggle: errors show at the top of the card
   const toggleStatus = async (row) => {
@@ -204,6 +214,7 @@ export default function MasterManagementPage() {
   const handleAdd = async (values) => {
     const created = await createMaster(type, { ...normalise(values), sortOrder: rows.length + 1 })
     setRows((prev) => [...prev, created])
+    invalidateMasters()
     setPage(Math.ceil((rows.length + 1) / PAGE_SIZE)) // show the page with the new row
     setShowAdd(false)
     report('success', `Added "${created.name}".`)

@@ -1,10 +1,10 @@
 import { LayoutDashboard, Users, Boxes, FolderKanban, ListChecks, FilePlus2, ClipboardList, ListX, Database } from 'lucide-react'
-import { ALL_ROLES, ROLES } from '../constants/roles'
+import { ROLES } from '../constants/roles'
 
 // The one navigation list for the top bar and the sidebar. roles = who sees
-// the item; the routes in App.jsx enforce the same rules.
+// the item (everyone when left out); the routes in App.jsx enforce the same rules.
 export const NAV_ITEMS = [
-  { key: 'dashboard', i18nKey: 'dashboard', icon: LayoutDashboard, to: '/', roles: ALL_ROLES },
+  { key: 'dashboard', i18nKey: 'dashboard', icon: LayoutDashboard, to: '/' },
   {
     key: 'users',
     i18nKey: 'userManagement',
@@ -33,7 +33,6 @@ export const NAV_ITEMS = [
     i18nKey: 'projectManagement',
     icon: FolderKanban,
     to: '/projects',
-    roles: ALL_ROLES,
     children: [
       { key: 'project-list', i18nKey: 'projectList', icon: ClipboardList, to: '/projects' },
       { key: 'drop-requests', i18nKey: 'dropRequests', icon: ListX, to: '/projects/drop-requests' },
@@ -41,4 +40,4 @@ export const NAV_ITEMS = [
   },
 ]
 
-export const navForRole = (role) => NAV_ITEMS.filter((item) => item.roles.includes(role))
+export const navForRole = (role) => NAV_ITEMS.filter((item) => !item.roles || item.roles.includes(role))

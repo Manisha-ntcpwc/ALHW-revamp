@@ -1,17 +1,39 @@
-// Fills the lookup tables of the master table spec when they are empty, and
-// sets password_status for users who changed their password before the
+// Starting rows of the lookup and master tables the code relies on. Each table
+// is filled once, when empty; after that the database is the only source, so
+// change the rows there and not here. Also sets password_status for users who changed their password before the
 // column existed. Safe to run on every start.
 const { Op } = require('sequelize')
-const { MmtProjectStage, MmtUserRole, User } = require('../models')
+const {
+  MmtProjectStage,
+  MmtProjectSubstage,
+  MmtUserRole,
+  MmtCriticality,
+  MmtQuarter,
+  MmtTitle,
+  User,
+} = require('../models')
 const { ROLES } = require('../constants/roles')
 
 // Ids and names as the spec gives them
 const PROJECT_STAGES = [
-  [0, 'Not Started'],
-  [1, 'Project Planning'],
-  [2, 'Under Tendering'],
-  [3, 'Under Implementation'],
-  [4, 'Completed'],
+  { id: 0, name: 'Not Started', key: 'details', projectStage: null, stepLabel: 'Project Details', stepHint: 'Details & location' },
+  { id: 1, name: 'Project Planning', key: 'planning', projectStage: 'Under Detailed Study', stepLabel: 'Prefeasibility / DPR', stepHint: 'Survey & DPR preparation' },
+  { id: 2, name: 'Under Tendering', key: 'tendering', projectStage: 'Under Tendering', stepLabel: 'Tendering / Award', stepHint: 'Tender & award of contract' },
+  { id: 3, name: 'Under Implementation', key: 'implementation', projectStage: 'Under Implementation', stepLabel: 'Under Implementation', stepHint: 'Progress, expenditure, outcomes' },
+  { id: 4, name: 'Completed', key: 'completion', projectStage: 'Project Completed', stepLabel: 'Project Completion', stepHint: 'Completion date & certificate' },
+]
+
+const PROJECT_SUBSTAGES = [
+  { key: 'prefeasibility', name: 'Pre-feasibility Survey', stageId: 1, sortOrder: 1 },
+  { key: 'dpr', name: 'DPR Preparation', stageId: 1, sortOrder: 2, notApplicableLabel: 'DPR Not Applicable' },
+  { key: 'tendering', name: 'Under Tendering', stageId: 2, sortOrder: 1 },
+  { key: 'award', name: 'Award of Contract', stageId: 2, sortOrder: 2 },
+]
+
+const NAME_LISTS = [
+  [MmtCriticality, ['High Critical', 'Medium Critical', 'Low Critical', 'Not Available', 'Project Completed']],
+  [MmtQuarter, ['Q1', 'Q2', 'Q3', 'Q4']],
+  [MmtTitle, ['Mr.', 'Mrs.', 'Ms.', 'Dr.', 'Er.']],
 ]
 
 const USER_ROLES = [
@@ -20,11 +42,27 @@ const USER_ROLES = [
   [ROLES.NODAL_OFFICER, 'NO'],
 ]
 
-async function seedLookups() {
-  // MmtProjectStage is undefined until its model is added and exported
-  if (MmtProjectStage && !(await MmtProjectStage.count())) {
-    await MmtProjectStage.bulkCreate(PROJECT_STAGES.map(([id, name]) => ({ id, name })))
+async function seedStages() {
+  if (!(await MmtProjectStage.count())) {
+    await MmtProjectStage.bulkCreate(PROJECT_STAGES)
     console.log('[db] filled mmt_project_stage')
+  }
+  // Rows from before these columns existed
+  for (const { id, key, projectStage, stepLabel, stepHint } of PROJECT_STAGES) {
+    await MmtProjectStage.update({ key, projectStage, stepLabel, stepHint }, { where: { id, key: null } })
+  }
+  if (!(await MmtProjectSubstage.count())) {
+    await MmtProjectSubstage.bulkCreate(PROJECT_SUBSTAGES)
+    console.log('[db] filled mmt_project_substage')
+  }
+}
+
+async function seedLookups() {
+  await seedStages()
+  for (const [Model, names] of NAME_LISTS) {
+    if (await Model.count()) continue
+    await Model.bulkCreate(names.map((name, i) => ({ name, sortOrder: i + 1 })))
+    console.log(`[db] filled ${Model.getTableName()}`)
   }
   if (!(await MmtUserRole.count())) {
     // One at a time so the model's hooks run; created_by is required (0 = loaded by the system)
@@ -32,6 +70,15 @@ async function seedLookups() {
       await MmtUserRole.create({ name, roleCode, createdBy: 0 })
     }
     console.log('[db] filled mmt_user_role')
+  }
+  // The permission rules compare role names exactly; some databases were
+  // filled with "SUPER ADMIN"
+  for (const row of await MmtUserRole.findAll()) {
+    const name = Object.values(ROLES).find((r) => r.toLowerCase() === row.name.toLowerCase())
+    if (name && name !== row.name) {
+      await MmtUserRole.update({ name }, { where: { id: row.id } })
+      console.log(`[db] mmt_user_role: renamed "${row.name}" to "${name}"`)
+    }
   }
 
   const [marked] = await User.update(
@@ -41,4 +88,4 @@ async function seedLookups() {
   if (marked) console.log(`[db] set password_status for ${marked} user(s) who had changed their password`)
 }
 
-module.exports = { seedLookups }
+module.exports = { seedLookups, seedStages }

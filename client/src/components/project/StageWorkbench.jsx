@@ -1,7 +1,10 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AlertCircle, ArrowLeft, Check, Lock } from 'lucide-react'
-import { WORKFLOW_STAGES, stageIndex } from '../../lib/projectWorkflow'
+import { stageIndex } from '../../lib/projectWorkflow'
+import { useMasters } from '../../stores/useMasterStore'
+
+const labelOf = (stage) => stage.stepLabel || stage.name
 
 /**
  * Frame of the project form: a header strip (ID, stage, name) with the stage
@@ -10,14 +13,15 @@ import { WORKFLOW_STAGES, stageIndex } from '../../lib/projectWorkflow'
  */
 export default function StageWorkbench({ project, statusBadge, currentKey, activeKey, onOpen, children }) {
   const [lockNotice, setLockNotice] = useState('')
-  const currentIdx = stageIndex(currentKey)
-  const completed = project.stage === 'Project Completed'
+  const { stages } = useMasters()
+  const currentIdx = stageIndex(stages, currentKey)
+  const completed = currentKey === 'completion'
   // Completion is entered while the work is under implementation
   const reachableIdx = currentKey === 'implementation' ? currentIdx + 1 : currentIdx
 
   const stateOf = (stage) => {
-    const idx = stageIndex(stage.key)
-    if (stage.key === 'details') return idx === stageIndex(activeKey) ? 'active' : 'done'
+    const idx = stageIndex(stages, stage.key)
+    if (stage.key === 'details') return idx === stageIndex(stages, activeKey) ? 'active' : 'done'
     if (idx > reachableIdx) return 'locked'
     const done = idx < currentIdx || (completed && stage.key === 'completion')
     if (stage.key === activeKey) return done ? 'doneActive' : 'active'
@@ -34,8 +38,8 @@ export default function StageWorkbench({ project, statusBadge, currentKey, activ
 
   const open = (stage) => {
     if (stateOf(stage) === 'locked') {
-      const prev = WORKFLOW_STAGES[stageIndex(stage.key) - 1]
-      setLockNotice(`"${stage.label}" opens once "${prev.label}" is submitted.`)
+      const prev = stages[stageIndex(stages, stage.key) - 1]
+      setLockNotice(`"${labelOf(stage)}" opens once "${labelOf(prev)}" is submitted.`)
       return
     }
     setLockNotice('')
@@ -65,7 +69,7 @@ export default function StageWorkbench({ project, statusBadge, currentKey, activ
         </div>
 
         <nav aria-label="Project stages" className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
-          {WORKFLOW_STAGES.map((stage) => {
+          {stages.map((stage) => {
             const state = stateOf(stage)
             const isDone = state === 'done' || state === 'doneActive'
             return (
@@ -75,22 +79,22 @@ export default function StageWorkbench({ project, statusBadge, currentKey, activ
                 onClick={() => open(stage)}
                 aria-current={stage.key === activeKey ? 'step' : undefined}
                 aria-disabled={state === 'locked'}
-                title={state === 'locked' ? 'Locked' : stage.label}
+                title={state === 'locked' ? 'Locked' : labelOf(stage)}
                 className={`flex flex-col justify-between rounded-xl border p-2.5 text-left transition-colors ${cardCls[state]}`}
               >
                 <span className="flex items-center justify-between">
-                  <span className="text-[10px] font-bold tracking-widest opacity-80">{stage.number === 0 ? 'DETAILS' : `STAGE 0${stage.number}`}</span>
+                  <span className="text-[10px] font-bold tracking-widest opacity-80">{stage.key === 'details' ? 'DETAILS' : `STAGE 0${stage.id}`}</span>
                   <span
                     className={`flex h-[18px] w-[18px] items-center justify-center rounded-full text-[10px] font-bold ${
                       state === 'active' ? 'bg-seal text-cream' : 'bg-white/25'
                     }`}
                     aria-hidden="true"
                   >
-                    {state === 'locked' ? <Lock size={10} /> : isDone ? <Check size={11} strokeWidth={3} /> : stage.number}
+                    {state === 'locked' ? <Lock size={10} /> : isDone ? <Check size={11} strokeWidth={3} /> : stage.id}
                   </span>
                 </span>
-                <span className="mt-1.5 text-xs font-bold leading-tight">{stage.label}</span>
-                <span className="mt-0.5 truncate text-[10px] opacity-75">{state === 'locked' ? 'Locked' : stage.hint}</span>
+                <span className="mt-1.5 text-xs font-bold leading-tight">{labelOf(stage)}</span>
+                <span className="mt-0.5 truncate text-[10px] opacity-75">{state === 'locked' ? 'Locked' : stage.stepHint}</span>
               </button>
             )
           })}

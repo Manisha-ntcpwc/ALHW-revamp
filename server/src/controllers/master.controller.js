@@ -1,10 +1,13 @@
 const { MASTERS } = require('../models')
+const { activeStages, activeSubstages } = require('../services/master.service')
+const { ROLES } = require('../constants/roles')
 const { badRequest, notFound } = require('../utils/httpError')
 
 // GET /api/masters: the choices of the project form, from the master tables
-// (mmt_), in use only, in their sort order. Each list is of names.
+// (mmt_), in use only, in their sort order. Each list is of names, except
+// stages and substages, which the project form needs in full.
 exports.listMasters = async (req, res) => {
-  const entries = await Promise.all(
+  const lists = Promise.all(
     Object.entries(MASTERS).map(async ([key, Model]) => {
       const rows = await Model.findAll({
         where: { status: true },
@@ -14,7 +17,12 @@ exports.listMasters = async (req, res) => {
       return [key, rows.map((r) => r.name)]
     })
   )
-  res.json(Object.fromEntries(entries))
+  const [entries, stages, substages] = await Promise.all([lists, activeStages(), activeSubstages()])
+  res.json({
+    ...Object.fromEntries(entries),
+    stages: stages.map(({ id, key, name, projectStage, stepLabel, stepHint }) => ({ id, key, name, projectStage, stepLabel, stepHint })),
+    substages: substages.map(({ key, name, notApplicableLabel, stage }) => ({ key, name, notApplicableLabel, stageKey: stage.key })),
+  })
 }
 
 // --- Master Management page (Super Admin only, see master.routes.js) ---
@@ -68,6 +76,10 @@ exports.updateOne = async (req, res) => {
   if (name !== undefined) {
     const trimmed = String(name).trim()
     if (!trimmed) throw badRequest('Name is required')
+    // The permission rules and the users' rows hold these names
+    if (model === MASTERS.userRoles && trimmed !== row.name && Object.values(ROLES).includes(row.name)) {
+      throw badRequest(`"${row.name}" is a built-in role and cannot be renamed`)
+    }
     row.name = trimmed
   }
   if (status !== undefined) row.status = !!status

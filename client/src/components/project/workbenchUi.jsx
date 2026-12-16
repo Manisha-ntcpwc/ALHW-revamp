@@ -249,7 +249,7 @@ export function SubStageTable({ rows, value = {}, onChange, disabled }) {
     return (
       <input
         type="date"
-        aria-label={`${row.label} ${field}`}
+        aria-label={`${row.name} ${field}`}
         value={v[field] ?? ''}
         onChange={(e) => setRow(row.key, { [field]: e.target.value })}
         disabled={disabled || v.notApplicable || extra.disabled}
@@ -283,8 +283,8 @@ export function SubStageTable({ rows, value = {}, onChange, disabled }) {
               return (
                 <tr key={row.key} className={`align-top ${i % 2 ? 'bg-slate/30' : 'bg-ivory'}`}>
                   <td className="min-w-[210px] px-3 py-3">
-                    <p className="font-semibold text-ink">{row.label}</p>
-                    {row.canBeNotApplicable && (
+                    <p className="font-semibold text-ink">{row.name}</p>
+                    {row.notApplicableLabel && (
                       <label className="mt-1.5 flex items-center gap-1.5 text-[11px] text-ink-dim">
                         <input type="checkbox" checked={!!v.notApplicable} disabled={disabled} onChange={(e) => setRow(row.key, { notApplicable: e.target.checked })} className="accent-seal" />
                         {row.notApplicableLabel}

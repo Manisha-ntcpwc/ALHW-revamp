@@ -1,5 +1,5 @@
 const { Project, DropRequest } = require('../models')
-const { PROJECT_STATUS, DROP_REQUEST_STATUS } = require('../constants/projects')
+const { PROJECT_STATUS, DROP_REQUEST_STATUS, STAGE_KEYS } = require('../constants/projects')
 const { ROLES } = require('../constants/roles')
 const { badRequest, conflict, notFound } = require('../utils/httpError')
 const {
@@ -12,7 +12,7 @@ const {
   notFuture,
 } = require('../utils/validate')
 const { userSummary, pendingRequest, findProject, findEditableProject, toResponse } = require('../services/project.service')
-const { checkMasterValues } = require('../services/master.service')
+const { checkMasterValues, findStageByValue } = require('../services/master.service')
 
 // Optional text columns of the Project Details form, with their length limits
 const TEXT_FIELDS = {
@@ -55,7 +55,7 @@ function cleanChanges(body = {}) {
     changes.cost = optionalNumber(body.cost, 'Project Cost', { min: 0 })
   }
   for (const key of ['stage', 'criticality']) {
-    if (body[key] !== undefined) changes[key] = body[key]
+    if (body[key] !== undefined) changes[key] = requireString(body[key], key === 'stage' ? 'Stage' : 'Criticality')
   }
   for (const [key, [label, max]] of Object.entries(TEXT_FIELDS)) {
     const value = optionalText(body[key], label, max)
@@ -77,12 +77,14 @@ function cleanChanges(body = {}) {
 }
 
 // What a stage needs before a project may enter it
-function checkStageEntry(project, merged) {
+async function checkStageEntry(project, merged) {
   if (merged.stage === project.stage) return
-  if (merged.stage === 'Under Implementation' && !(merged.awardedCost > 0)) {
+  const stage = await findStageByValue(merged.stage)
+  if (!stage) throw badRequest('Unknown project stage')
+  if (stage.key === STAGE_KEYS.IMPLEMENTATION && !(merged.awardedCost > 0)) {
     throw badRequest('Enter the awarded cost before moving the project to implementation')
   }
-  if (merged.stage === 'Project Completed' && (!merged.actualCompletionDate || !(merged.closureCost > 0))) {
+  if (stage.key === STAGE_KEYS.COMPLETION && (!merged.actualCompletionDate || !(merged.closureCost > 0))) {
     throw badRequest('Enter the actual completion date and the closure cost before completing the project')
   }
 }
@@ -102,18 +104,22 @@ exports.getProject = async (req, res) => {
 exports.updateProject = async (req, res) => {
   const project = await findEditableProject(req.params.id)
   const changes = cleanChanges(req.body)
+  // Only new values are checked: a project may keep one that has since been
+  // switched off in its master table
+  const changed = (key) => (changes[key] === project[key] ? undefined : changes[key])
   await checkMasterValues([
-    [changes.fundingCategory, 'fundingCategories', 'Funding Agency Category'],
-    [changes.plan, 'plans', 'Plan'],
-    [changes.division, 'divisions', 'Division'],
-    [changes.department, 'departments', 'Department'],
-    [changes.islandGroup, 'islandGroups', 'Island Group'],
-    [changes.island, 'islands', 'Island'],
+    [changed('fundingCategory'), 'fundingCategories', 'Funding Agency Category'],
+    [changed('plan'), 'plans', 'Plan'],
+    [changed('division'), 'divisions', 'Division'],
+    [changed('department'), 'departments', 'Department'],
+    [changed('islandGroup'), 'islandGroups', 'Island Group'],
+    [changed('island'), 'islands', 'Island'],
+    [changed('criticality'), 'criticalities', 'Criticality'],
   ])
 
   const merged = { ...project.get({ plain: true }), ...changes }
   checkOrder(merged.expectedStartDate, merged.expectedEndDate, 'Expected End Date cannot be before the Expected Start Date')
-  checkStageEntry(project, merged)
+  await checkStageEntry(project, merged)
 
   const stageChanged = changes.stage !== undefined && changes.stage !== project.stage
   await project.update({
