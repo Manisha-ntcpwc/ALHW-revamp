@@ -1,0 +1,7 @@
+# The web image builds from this folder (see docker-compose.yml): send only
+# what it needs. client/.env stays in: the build reads its VITE_ values.
+# The server image has its own server/.dockerignore.
+.git
+**/node_modules
+**/dist
+server

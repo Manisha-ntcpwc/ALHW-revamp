@@ -15,6 +15,7 @@ import Dashboard from './pages/Dashboard'
 import UserList from './pages/UserList'
 import RequestModules from './pages/RequestModules'
 import ProjectList from './pages/ProjectList'
+import ProjectAddPage from './pages/ProjectAddPage'
 import ProjectEditPage from './pages/ProjectEditPage'
 import DropRequestsPage from './pages/DropRequestsPage'
 import ProfilePage from './pages/ProfilePage'
@@ -91,6 +92,14 @@ function AppShell() {
               />
               <Route path="/projects" element={<ProjectList />} />
               <Route path="/projects/drop-requests" element={<DropRequestsPage />} />
+              <Route
+                path="/projects/new"
+                element={
+                  <RequireRole roles={[ROLES.NODAL_OFFICER]}>
+                    <ProjectAddPage />
+                  </RequireRole>
+                }
+              />
               <Route path="/projects/:id" element={<ProjectEditPage />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>

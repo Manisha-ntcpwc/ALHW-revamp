@@ -60,12 +60,12 @@ export const totalProjectCount = regions
 export const summaryCards = [
   {
     key: 'total',
-    label: 'Total – Project Count',
+    label: 'Total - Project Count',
     value: totalProjectCount,
   },
   ...regions.map((r) => ({
     key: r.key,
-    label: `${r.name} – Project Count`,
+    label: `${r.name} - Project Count`,
     value: r.displayCount,
   })),
 ]

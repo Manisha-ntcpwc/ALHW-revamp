@@ -17,6 +17,9 @@ const activeStages = () => MmtProjectStage.findAll({ where: { status: true }, or
 // The stage whose value a project stores, e.g. "Under Tendering"; null when unknown
 const findStageByValue = (projectStage) => MmtProjectStage.findOne({ where: { projectStage, status: true } })
 
+// The stage with this key; null when it is missing or switched off
+const findStageByKey = (key) => MmtProjectStage.findOne({ where: { key, status: true } })
+
 // The sub-stages with their stage, in order
 const activeSubstages = () =>
   MmtProjectSubstage.findAll({
@@ -30,4 +33,4 @@ async function activeRoleNames() {
   return rows.map((r) => r.name)
 }
 
-module.exports = { checkMasterValues, activeStages, findStageByValue, activeSubstages, activeRoleNames }
+module.exports = { checkMasterValues, activeStages, findStageByValue, findStageByKey, activeSubstages, activeRoleNames }

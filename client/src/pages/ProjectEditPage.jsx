@@ -13,17 +13,8 @@ import { CompletionStage, PlanningStage, TenderingStage } from '../components/pr
 import { ProjectFilesContext } from '../components/project/projectFiles'
 import { currentStageKey, projectStageOf } from '../lib/projectWorkflow'
 import { useMasters } from '../stores/useMasterStore'
+import { saveBlob } from '../lib/download'
 import { projectStatus } from '../lib/projectStatus'
-
-// Saves a blob as a download under the given name
-function saveBlob(blob, name) {
-  const url = URL.createObjectURL(blob)
-  const a = Object.assign(document.createElement('a'), { href: url, download: name })
-  document.body.append(a)
-  a.click()
-  a.remove()
-  setTimeout(() => URL.revokeObjectURL(url), 10_000)
-}
 
 function Workbench({ project, initialRecords, requests, user, onSaved, onRequestsChanged }) {
   const { stages } = useMasters()

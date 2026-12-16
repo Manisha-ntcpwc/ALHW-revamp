@@ -2,6 +2,7 @@ import { api, apiRequest } from './client'
 
 export const listProjects = () => api.get('/projects')
 export const getProject = (id) => api.get(`/projects/${id}`)
+export const createProject = (details) => api.post('/projects', details)
 export const updateProject = (id, changes) => api.put(`/projects/${id}`, changes)
 
 // ── Stage workbench records ───────────────────────────────────

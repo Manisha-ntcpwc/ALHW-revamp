@@ -46,7 +46,7 @@ export default function RankingStrip() {
               Distribution by division
             </h2>
             <p className="mt-1 text-sm text-ink-dim">
-              Projects and sanctioned cost across the three divisions. Bars are to scale —
+              Projects and sanctioned cost across the three divisions. Bars are to scale -
               hover a row for its share of the total.
             </p>
           </div>

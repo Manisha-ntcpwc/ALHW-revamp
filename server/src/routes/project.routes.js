@@ -7,11 +7,12 @@ const { requireRole } = require('../middleware/auth')
 const { ROLES } = require('../constants/roles')
 
 // Mounted behind requireAuth: every role can view and edit projects.
-// Only a Nodal Officer raises a drop request; an Admin (or the Super Admin)
-// decides it.
+// Only a Nodal Officer adds a project or raises a drop request; an
+// Admin (or the Super Admin) decides it.
 const router = express.Router()
 
 router.get('/', projects.listProjects)
+router.post('/', requireRole(ROLES.NODAL_OFFICER), projects.createProject)
 router.get('/drop-requests', projects.listDropRequests)
 router.post(
   '/drop-requests/:requestId/decision',

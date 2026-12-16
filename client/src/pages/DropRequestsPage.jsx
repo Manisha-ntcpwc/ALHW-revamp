@@ -40,7 +40,7 @@ export default function DropRequestsPage() {
         projectName: r.project?.name,
         requesterName: r.requester?.userName,
         raisedOn: formatDateTime(r.createdAt),
-        decision: r.decider ? `${r.decider.userName}, ${formatDateTime(r.decidedAt)}` : '—',
+        decision: r.decider ? `${r.decider.userName}, ${formatDateTime(r.decidedAt)}` : '-',
       })),
     [requests]
   )

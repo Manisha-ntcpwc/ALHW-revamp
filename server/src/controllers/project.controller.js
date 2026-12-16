@@ -3,6 +3,7 @@ const { PROJECT_STATUS, DROP_REQUEST_STATUS, STAGE_KEYS } = require('../constant
 const { ROLES } = require('../constants/roles')
 const { badRequest, conflict, notFound } = require('../utils/httpError')
 const {
+  pick,
   parseId,
   requireString,
   optionalDate,
@@ -11,8 +12,8 @@ const {
   checkOrder,
   notFuture,
 } = require('../utils/validate')
-const { userSummary, pendingRequest, findProject, findEditableProject, toResponse } = require('../services/project.service')
-const { checkMasterValues, findStageByValue } = require('../services/master.service')
+const { userSummary, pendingRequest, findProject, findEditableProject, createWithNextCode, toResponse } = require('../services/project.service')
+const { checkMasterValues, findStageByKey, findStageByValue } = require('../services/master.service')
 
 // Optional text columns of the Project Details form, with their length limits
 const TEXT_FIELDS = {
@@ -46,11 +47,35 @@ const DATE_FIELDS = {
   actualCompletionDate: 'Actual Completion Date',
 }
 
+// What a new project must have: the required fields of the Project Details form
+const REQUIRED_ON_CREATE = {
+  name: 'Project name',
+  cost: 'Project Cost',
+  referenceNumber: 'Project Reference Number',
+  brief: 'Project Brief',
+  scope: 'Project Scope',
+  criticality: 'Criticality',
+  fundingCategory: 'Funding Agency Category',
+  plan: 'Plan',
+  division: 'Division',
+  department: 'Department',
+  islandGroup: 'Island Group',
+  island: 'Island',
+  latitude: 'Latitude',
+  longitude: 'Longitude',
+  expectedStartDate: 'Expected Start Date',
+  expectedEndDate: 'Expected End Date',
+}
+
+// All a new project may be given. Progress, stage, award and completion are
+// entered later, in their own stages.
+const CREATE_FIELDS = [...Object.keys(REQUIRED_ON_CREATE), 'location', 'remarks', 'fundingAgency']
+
 // The changes a request may make, cleaned and checked. Keys that are absent
 // stay as they are; an empty value clears an optional field.
 function cleanChanges(body = {}) {
   const changes = {}
-  if (body.name !== undefined) changes.name = requireString(body.name, 'Project name')
+  if (body.name !== undefined) changes.name = optionalText(requireString(body.name, 'Project name'), 'Project name', 500)
   if (body.cost !== undefined && body.cost !== '' && body.cost !== null) {
     changes.cost = optionalNumber(body.cost, 'Project Cost', { min: 0 })
   }
@@ -75,6 +100,21 @@ function cleanChanges(body = {}) {
   notFuture(changes.actualCompletionDate, 'Actual Completion Date')
   return changes
 }
+
+// Fields that hold a choice from a master table
+const checkMasterFields = (values) =>
+  checkMasterValues([
+    [values.fundingCategory, 'fundingCategories', 'Funding Agency Category'],
+    [values.plan, 'plans', 'Plan'],
+    [values.division, 'divisions', 'Division'],
+    [values.department, 'departments', 'Department'],
+    [values.islandGroup, 'islandGroups', 'Island Group'],
+    [values.island, 'islands', 'Island'],
+    [values.criticality, 'criticalities', 'Criticality'],
+  ])
+
+const checkExpectedDates = ({ expectedStartDate, expectedEndDate }) =>
+  checkOrder(expectedStartDate, expectedEndDate, 'Expected End Date cannot be before the Expected Start Date')
 
 // What a stage needs before a project may enter it
 async function checkStageEntry(project, merged) {
@@ -101,24 +141,38 @@ exports.getProject = async (req, res) => {
   res.json(toResponse(await findProject(req.params.id)))
 }
 
+// Adds a project from its Project Details; it starts in the planning stage
+exports.createProject = async (req, res) => {
+  const details = cleanChanges(pick(req.body, CREATE_FIELDS))
+  for (const [key, label] of Object.entries(REQUIRED_ON_CREATE)) {
+    if (details[key] === undefined || details[key] === null) throw badRequest(`${label} is required`)
+  }
+  if (!(details.cost > 0)) throw badRequest('Project Cost must be more than 0')
+  checkExpectedDates(details)
+  await checkMasterFields(details)
+
+  const stage = await findStageByKey(STAGE_KEYS.PLANNING)
+  if (!stage) throw conflict('The planning stage is not set up. Please contact the administrator.')
+
+  const project = await createWithNextCode({
+    ...details,
+    stage: stage.projectStage,
+    stageUpdatedDate: new Date(),
+    createdBy: req.user.id,
+    updatedBy: req.user.id,
+  })
+  res.status(201).json(toResponse(await findProject(project.id)))
+}
+
 exports.updateProject = async (req, res) => {
   const project = await findEditableProject(req.params.id)
   const changes = cleanChanges(req.body)
   // Only new values are checked: a project may keep one that has since been
   // switched off in its master table
-  const changed = (key) => (changes[key] === project[key] ? undefined : changes[key])
-  await checkMasterValues([
-    [changed('fundingCategory'), 'fundingCategories', 'Funding Agency Category'],
-    [changed('plan'), 'plans', 'Plan'],
-    [changed('division'), 'divisions', 'Division'],
-    [changed('department'), 'departments', 'Department'],
-    [changed('islandGroup'), 'islandGroups', 'Island Group'],
-    [changed('island'), 'islands', 'Island'],
-    [changed('criticality'), 'criticalities', 'Criticality'],
-  ])
+  await checkMasterFields(Object.fromEntries(Object.entries(changes).filter(([key, value]) => value !== project[key])))
 
   const merged = { ...project.get({ plain: true }), ...changes }
-  checkOrder(merged.expectedStartDate, merged.expectedEndDate, 'Expected End Date cannot be before the Expected Start Date')
+  checkExpectedDates(merged)
   await checkStageEntry(project, merged)
 
   const stageChanged = changes.stage !== undefined && changes.stage !== project.stage

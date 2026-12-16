@@ -31,7 +31,7 @@ export default function DropDecisionForm({ request, onDecided }) {
       <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
         <p className="font-semibold">Drop request awaiting your decision</p>
         <p className="mt-1">{request.reason}</p>
-        <p className="mt-1 text-xs">Raised by {request.requester?.userName ?? '—'}</p>
+        <p className="mt-1 text-xs">Raised by {request.requester?.userName ?? '-'}</p>
       </div>
       <Alert type="error">{error}</Alert>
       <label htmlFor={remarksId} className="sr-only">

@@ -9,5 +9,6 @@ export const ROLES = Object.freeze({
 })
 
 export const canManageUsers = (user) => user?.role === ROLES.SUPER_ADMIN
+export const canAddProject = (user) => user?.role === ROLES.NODAL_OFFICER
 export const canRaiseDropRequest = (user) => user?.role === ROLES.NODAL_OFFICER
 export const canDecideDropRequest = (user) => user?.role === ROLES.ADMIN || user?.role === ROLES.SUPER_ADMIN

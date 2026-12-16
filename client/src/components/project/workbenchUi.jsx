@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Loader2, Paperclip, Upload, X } from 'lucide-react'
+import { Loader2, Paperclip, Pencil, Trash2, Upload, X } from 'lucide-react'
 import { todayIso } from '../../lib/projectWorkflow'
 import { formatBytes, useProjectFiles } from './projectFiles'
 
@@ -151,7 +151,7 @@ export function WbTable({ columns, rows, empty = 'No records yet.', rowKey = (r,
               <tr key={rowKey(r, i)} className={`align-top ${i % 2 ? 'bg-slate/30' : 'bg-ivory'}`}>
                 {columns.map((c) => (
                   <td key={c.key} className={`px-3 py-2.5 text-ink-dim ${c.align === 'right' ? 'text-right' : ''}`}>
-                    {c.render ? c.render(r, i) : (r[c.key] ?? '—')}
+                    {c.render ? c.render(r, i) : (r[c.key] ?? '-')}
                   </td>
                 ))}
               </tr>
@@ -314,3 +314,18 @@ export function SubStageTable({ rows, value = {}, onChange, disabled }) {
     </>
   )
 }
+
+// Edit and delete buttons of a table row
+export const RowActions = ({ disabled, onEdit, onDelete }) =>
+  disabled ? null : (
+    <div className="flex gap-1">
+      {onEdit && (
+        <button type="button" onClick={onEdit} className="rounded p-1 text-amber-700 hover:bg-amber-500/10" aria-label="Edit">
+          <Pencil size={13} />
+        </button>
+      )}
+      <button type="button" onClick={onDelete} className="rounded p-1 text-red-600 hover:bg-red-500/10" aria-label="Delete">
+        <Trash2 size={13} />
+      </button>
+    </div>
+  )

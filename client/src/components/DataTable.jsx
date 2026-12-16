@@ -360,7 +360,7 @@ export default function DataTable({
         <span>
           {sorted.length === 0
             ? 'No entries'
-            : `Showing ${from}–${to} of ${sorted.length}${search ? ` (filtered from ${rows.length})` : ''}`}
+            : `Showing ${from}-${to} of ${sorted.length}${search ? ` (filtered from ${rows.length})` : ''}`}
         </span>
 
         <div className="flex items-center gap-1">

@@ -7,4 +7,4 @@ export function projectStatus(project) {
 
 export const DROP_REQUEST_TONES = { Pending: 'warning', Approved: 'danger', Rejected: 'neutral' }
 
-export const formatCrore = (value) => (value === null || value === undefined ? '—' : `₹${Number(value).toFixed(2)}`)
+export const formatCrore = (value) => (value === null || value === undefined ? '-' : `₹${Number(value).toFixed(2)}`)

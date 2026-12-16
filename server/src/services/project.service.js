@@ -1,5 +1,5 @@
 const { Project, DropRequest, User } = require('../models')
-const { PROJECT_STATUS, DROP_REQUEST_STATUS } = require('../constants/projects')
+const { PROJECT_STATUS, PROJECT_CODE_PREFIX, DROP_REQUEST_STATUS } = require('../constants/projects')
 const { conflict, notFound } = require('../utils/httpError')
 const { parseId } = require('../utils/validate')
 
@@ -30,6 +30,29 @@ async function findEditableProject(id, options) {
   return project
 }
 
+const CODE_PATTERN = new RegExp(`^${PROJECT_CODE_PREFIX}(\\d+)$`)
+const MAX_CODE_ATTEMPTS = 5
+
+// The ID after the highest one in use
+async function nextProjectCode() {
+  const rows = await Project.findAll({ attributes: ['projectCode'], raw: true })
+  const numbers = rows.map((r) => Number(CODE_PATTERN.exec(r.projectCode)?.[1] ?? 0))
+  return `${PROJECT_CODE_PREFIX}${Math.max(0, ...numbers) + 1}`
+}
+
+// Adds a project under the next free ID. Two people adding at the same moment
+// can get the same ID; the unique index refuses the second, which tries again.
+async function createWithNextCode(values) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await Project.create({ ...values, projectCode: await nextProjectCode() })
+    } catch (err) {
+      if (err.name !== 'SequelizeUniqueConstraintError') throw err
+      if (attempt === MAX_CODE_ATTEMPTS) throw conflict('The project could not be given an ID. Please try again.')
+    }
+  }
+}
+
 function toResponse(project) {
   const { dropRequests = [], ...rest } = project.get({ plain: true })
   return { ...rest, pendingDropRequest: dropRequests[0] ?? null }
@@ -47,4 +70,4 @@ function fileToResponse(file) {
   return { ...rest, substage: master?.key ?? null }
 }
 
-module.exports = { fileIncludes, fileToResponse, userSummary, pendingRequest, findProject, findEditableProject, toResponse }
+module.exports = { fileIncludes, fileToResponse, userSummary, pendingRequest, findProject, findEditableProject, createWithNextCode, toResponse }
