@@ -1,4 +1,5 @@
 require('dotenv').config()
+// require('./src/services/mail.service').verifyMailConfig()
 const app = require('./src/app')
 const { sequelize, ...models } = require('./src/models')
 const { upgradeDatabase } = require('./src/db/upgrade')

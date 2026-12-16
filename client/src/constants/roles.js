@@ -8,6 +8,8 @@ export const ROLES = Object.freeze({
   SUPER_ADMIN: 'Super Admin',
 })
 
+export const ALL_ROLES = Object.values(ROLES)
+
 export const canManageUsers = (user) => user?.role === ROLES.SUPER_ADMIN
 export const canAddProject = (user) => user?.role === ROLES.NODAL_OFFICER
 export const canRaiseDropRequest = (user) => user?.role === ROLES.NODAL_OFFICER

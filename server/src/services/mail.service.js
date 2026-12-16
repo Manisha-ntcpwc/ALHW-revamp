@@ -1,51 +1,70 @@
 const nodemailer = require('nodemailer')
-const config = require('../config/auth')
+
+// Email is "on" when SMTP_HOST is set and MAIL_ENABLED isn't "false".
+// When off, sendMail() returns false and the UI shows the
+// "email is turned off on this server" warning.
+function isEmailEnabled() {
+  return process.env.MAIL_ENABLED !== 'false' && Boolean(process.env.SMTP_HOST)
+}
+
+const escapeHtml = (s = '') =>
+  String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 
 let transporter
-
-function getTransporter() {
-  if (transporter !== undefined) return transporter
-  const { SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS } = process.env
-  transporter = SMTP_HOST
-    ? nodemailer.createTransport({
-        host: SMTP_HOST,
-        port: Number(SMTP_PORT) || 587,
-        secure: Number(SMTP_PORT) === 465,
-        auth: SMTP_USER ? { user: SMTP_USER, pass: SMTP_PASS } : undefined,
-      })
-    : null
+function getTransport() {
+  if (!transporter) {
+    const port = Number(process.env.SMTP_PORT || 587)
+    transporter = nodemailer.createTransport({
+      host: process.env.SMTP_HOST,
+      port,
+      secure: port === 465, // 465 = implicit TLS, 587 = STARTTLS
+      auth: process.env.SMTP_USER
+        ? {
+            user: process.env.SMTP_USER.trim(),
+            // Gmail shows App passwords as "abcd efgh ijkl mnop"; remove the spaces
+            pass: (process.env.SMTP_PASS || '').replace(/\s+/g, ''),
+          }
+        : undefined,
+    })
+  }
   return transporter
 }
 
-const escapeHtml = (s) =>
-  String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
-
-// Email is off unless MAIL_ENABLED=true, so a local or test setup never
-// mails real users even when SMTP settings are present.
-const mailEnabled = () => process.env.MAIL_ENABLED === 'true'
-
-// Resolves true when the message was handed to the mail server, false when
-// it was only logged.
-async function sendMail({ to, subject, html, text }) {
-  if (!mailEnabled()) {
-    // The body holds one-time links: log it only outside production
-    const body = config.isProduction ? '' : `\n  ${text}`
-    console.info(`[mail] MAIL_ENABLED is off, message not sent.\n  To: ${to}\n  Subject: ${subject}${body}`)
-    return false
-  }
-  const smtp = getTransporter()
-  if (!smtp) {
-    if (config.isProduction) throw new Error('SMTP is not configured')
-    // Local work without a mail server: show the message in the server log
-    console.info(`[mail] SMTP not configured, message not sent.\n  To: ${to}\n  Subject: ${subject}\n  ${text}`)
-    return false
-  }
-  await smtp.sendMail({ from: process.env.MAIL_FROM || process.env.SMTP_USER, to, subject, html, text })
+/** Returns true if the mail was handed to the SMTP server, false if email is off. Throws on SMTP errors. */
+async function sendMail({ to, subject, text, html }) {
+  if (!isEmailEnabled()) return false
+  await getTransport().sendMail({
+    from: process.env.MAIL_FROM || process.env.SMTP_USER,
+    to,
+    subject,
+    text,
+    html,
+  })
   return true
 }
 
-function sendPasswordResetEmail(user, link) {
-  const minutes = config.passwordReset.ttlMin
+/** Call once at startup to catch bad SMTP settings early. */
+async function verifyMailConfig() {
+  if (!isEmailEnabled()) {
+    const why = process.env.MAIL_ENABLED === 'false' ? 'MAIL_ENABLED=false in .env' : 'SMTP_HOST is not set in .env'
+    console.warn(`[mail] emails are turned off (${why})`)
+    return false
+  }
+  try {
+    await getTransport().verify()
+    console.log('[mail] SMTP connection OK')
+    return true
+  } catch (err) {
+    console.error('[mail] SMTP check failed:', err.message)
+    return false
+  }
+}
+
+/**
+ * Legacy helper — passwordReset.service.js builds its own email now.
+ * Kept (and made self-contained) in case anything else still calls it.
+ */
+function sendPasswordResetEmail(user, link, minutes = 30) {
   const name = escapeHtml(user.userName)
   return sendMail({
     to: user.email,
@@ -60,4 +79,4 @@ function sendPasswordResetEmail(user, link) {
   })
 }
 
-module.exports = { sendMail, sendPasswordResetEmail }
+module.exports = { sendMail, isEmailEnabled, verifyMailConfig, sendPasswordResetEmail }
