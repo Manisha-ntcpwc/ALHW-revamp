@@ -16,17 +16,21 @@ const PROJECT_STAGES = [
 
 const USER_ROLES = [
   [ROLES.SUPER_ADMIN, 'SA'],
-  [ROLES.ADMIN, 'ADMIN'],
+  [ROLES.ADMIN, 'ADMN'],
   [ROLES.NODAL_OFFICER, 'NO'],
 ]
 
 async function seedLookups() {
-  if (!(await MmtProjectStage.count())) {
+  // MmtProjectStage is undefined until its model is added and exported
+  if (MmtProjectStage && !(await MmtProjectStage.count())) {
     await MmtProjectStage.bulkCreate(PROJECT_STAGES.map(([id, name]) => ({ id, name })))
     console.log('[db] filled mmt_project_stage')
   }
   if (!(await MmtUserRole.count())) {
-    await MmtUserRole.bulkCreate(USER_ROLES.map(([name, code]) => ({ name, code })))
+    // One at a time so the model's hooks run; created_by is required (0 = loaded by the system)
+    for (const [name, roleCode] of USER_ROLES) {
+      await MmtUserRole.create({ name, roleCode, createdBy: 0 })
+    }
     console.log('[db] filled mmt_user_role')
   }
 

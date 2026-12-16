@@ -40,42 +40,28 @@ const MmtIsland = defineMaster('MmtIsland', 'mmt_island', 'island', {
 })
 const MmtOutcomeType = defineMaster('MmtOutcomeType', 'mmt_outcome_type', 'outcome_type')
 const MmtOutcomeUnit = defineMaster('MmtOutcomeUnit', 'mmt_outcome_unit', 'outcome_unit')
-
-// Lookup tables of the master table spec, laid out as it gives them. The app
-// still stores the stage and role as text on the project and user rows; these
-// hold the agreed lists and their ids.
-const lookupOptions = (tableName) => ({
-  tableName,
-  underscored: true,
-  timestamps: true,
-  createdAt: 'created_date',
-  updatedAt: 'updated_date',
+const MmtUserRole = defineMaster('MmtUserRole', 'mmt_user_role', 'user_role', {
+  id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true, field: 'role_id' },
+  name: { type: DataTypes.STRING(100), allowNull: false, unique: true, field: 'role_name' },
+  roleCode: { type: DataTypes.STRING(50), allowNull: false, field: 'role_code' },
+  createdBy: { type: DataTypes.INTEGER, allowNull: false, field: 'created_by' },
+  updatedBy: { type: DataTypes.INTEGER, allowNull: true, field: 'updated_by' },
+  createdAt: { type: DataTypes.DATE, field: 'created_date' },
+  updatedAt: { type: DataTypes.DATE, field: 'updated_date' },
 })
 
-const MmtProjectStage = sequelize.define(
-  'MmtProjectStage',
-  {
-    id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true, field: 'stage_id' },
-    name: { type: DataTypes.STRING(100), allowNull: false, field: 'stage_name' },
-    status: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
-    createdBy: { type: DataTypes.INTEGER, allowNull: true },
-    updatedBy: { type: DataTypes.INTEGER, allowNull: true },
-  },
-  lookupOptions('mmt_project_stage')
-)
-
-const MmtUserRole = sequelize.define(
-  'MmtUserRole',
-  {
-    id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true, field: 'role_id' },
-    name: { type: DataTypes.STRING(100), allowNull: false, field: 'role_name' },
-    code: { type: DataTypes.STRING(10), allowNull: false, field: 'role_code' },
-    status: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
-    createdBy: { type: DataTypes.INTEGER, allowNull: true },
-    updatedBy: { type: DataTypes.INTEGER, allowNull: true },
-  },
-  lookupOptions('mmt_user_role')
-)
+// role_code is required by the table, but the page only asks for a name:
+// derive it, e.g. "Nodal Officer" -> NODAL_OFFICER
+MmtUserRole.beforeSave((row) => {
+  const now = sequelize.literal('SYSDATETIME()')
+  row.setDataValue('updatedAt', now)
+  if (row.isNewRecord) row.setDataValue('createdAt', now)
+})
+MmtUserRole.beforeValidate((row) => {
+  if (!row.roleCode && row.name) {
+    row.roleCode = row.name.trim().toUpperCase().replace(/[^A-Z0-9]+/g, '_').slice(0, 50)
+  }
+})
 
 // Response key → model, as GET /api/masters returns them
 const MASTERS = {
@@ -87,6 +73,7 @@ const MASTERS = {
   islands: MmtIsland,
   outcomeTypes: MmtOutcomeType,
   outcomeUnits: MmtOutcomeUnit,
+  userRoles: MmtUserRole,
 }
 
 module.exports = {
@@ -99,6 +86,5 @@ module.exports = {
   MmtIsland,
   MmtOutcomeType,
   MmtOutcomeUnit,
-  MmtProjectStage,
   MmtUserRole,
 }

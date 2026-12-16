@@ -21,7 +21,7 @@ import ProfilePage from './pages/ProfilePage'
 import LoginPage from './pages/LoginPage'
 import ForgotPasswordPage from './pages/ForgotPasswordPage'
 import ResetPasswordPage from './pages/ResetPasswordPage'
-
+import MasterManagementPage from './pages/MasterManagementPage'
 const IDLE_NOTICE = 'You were signed out after 20 minutes of inactivity.'
 
 // Renders the page only for the given roles; others go to the dashboard. The
@@ -70,6 +70,14 @@ function AppShell() {
                 element={
                   <RequireRole roles={[ROLES.SUPER_ADMIN]}>
                     <UserList />
+                  </RequireRole>
+                }
+              />
+                <Route
+                path="/master"
+                element={
+                  <RequireRole roles={[ROLES.SUPER_ADMIN]}>
+                    <MasterManagementPage />
                   </RequireRole>
                 }
               />

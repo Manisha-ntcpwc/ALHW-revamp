@@ -1,4 +1,4 @@
-import { LayoutDashboard, Users, Boxes, FolderKanban, ListChecks, FilePlus2, ClipboardList, ListX } from 'lucide-react'
+import { LayoutDashboard, Users, Boxes, FolderKanban, ListChecks, FilePlus2, ClipboardList, ListX, Database } from 'lucide-react'
 import { ALL_ROLES, ROLES } from '../constants/roles'
 
 // The one navigation list for the top bar and the sidebar. roles = who sees
@@ -12,6 +12,13 @@ export const NAV_ITEMS = [
     to: '/users',
     roles: [ROLES.SUPER_ADMIN],
     children: [{ key: 'user-list', i18nKey: 'userList', icon: ListChecks, to: '/users' }],
+  },
+   {
+    key: 'masters',
+    i18nKey: 'masterManagement',
+    icon: Database,
+    to: '/master',
+    roles: [ROLES.SUPER_ADMIN],
   },
   {
     key: 'modules',
