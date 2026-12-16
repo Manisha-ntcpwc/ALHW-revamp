@@ -1,7 +1,7 @@
 // Mirrors server/src/constants/roles.js. The client uses roles only to decide
 // what to show; the server enforces every permission.
 // These are the roles with rules of their own; the list to choose from is
-// useMasters().roles.
+// useMasters().userRoles.
 export const ROLES = Object.freeze({
   NODAL_OFFICER: 'Nodal Officer',
   ADMIN: 'Admin',

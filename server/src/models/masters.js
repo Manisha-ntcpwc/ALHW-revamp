@@ -84,18 +84,29 @@ const MmtProjectStage = sequelize.define(
   lookupOptions('mmt_project_stage')
 )
 
-const MmtUserRole = sequelize.define(
-  'MmtUserRole',
-  {
-    id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true, field: 'role_id' },
-    name: { type: DataTypes.STRING(100), allowNull: false, field: 'role_name' },
-    code: { type: DataTypes.STRING(10), allowNull: false, field: 'role_code' },
-    status: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
-    createdBy: { type: DataTypes.INTEGER, allowNull: true },
-    updatedBy: { type: DataTypes.INTEGER, allowNull: true },
-  },
-  lookupOptions('mmt_user_role')
-)
+// Managed on the Master Management page, like the lists above
+const MmtUserRole = defineMaster('MmtUserRole', 'mmt_user_role', 'user_role', {
+  id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true, field: 'role_id' },
+  name: { type: DataTypes.STRING(100), allowNull: false, unique: true, field: 'role_name' },
+  roleCode: { type: DataTypes.STRING(50), allowNull: false, field: 'role_code' },
+  createdBy: { type: DataTypes.INTEGER, allowNull: false, field: 'created_by' },
+  updatedBy: { type: DataTypes.INTEGER, allowNull: true, field: 'updated_by' },
+  createdAt: { type: DataTypes.DATE, field: 'created_date' },
+  updatedAt: { type: DataTypes.DATE, field: 'updated_date' },
+})
+
+// role_code is required by the table, but the page only asks for a name:
+// derive it, e.g. "Nodal Officer" -> NODAL_OFFICER
+MmtUserRole.beforeSave((row) => {
+  const now = sequelize.literal('SYSDATETIME()')
+  row.setDataValue('updatedAt', now)
+  if (row.isNewRecord) row.setDataValue('createdAt', now)
+})
+MmtUserRole.beforeValidate((row) => {
+  if (!row.roleCode && row.name) {
+    row.roleCode = row.name.trim().toUpperCase().replace(/[^A-Z0-9]+/g, '_').slice(0, 50)
+  }
+})
 
 // Response key → model: the plain name lists of GET /api/masters
 const MASTERS = {
@@ -110,6 +121,7 @@ const MASTERS = {
   criticalities: MmtCriticality,
   quarters: MmtQuarter,
   titles: MmtTitle,
+  userRoles: MmtUserRole,
 }
 
 module.exports = {

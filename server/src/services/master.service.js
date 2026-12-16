@@ -26,7 +26,7 @@ const activeSubstages = () =>
   })
 
 async function activeRoleNames() {
-  const rows = await MmtUserRole.findAll({ where: { status: true }, attributes: ['name'], order: [['id', 'ASC']] })
+  const rows = await MmtUserRole.findAll({ where: { status: true }, attributes: ['name'], order: [['sortOrder', 'ASC'], ['name', 'ASC']] })
   return rows.map((r) => r.name)
 }
 

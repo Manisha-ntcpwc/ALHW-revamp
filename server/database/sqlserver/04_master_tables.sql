@@ -75,6 +75,55 @@ BEGIN
     PRINT 'Added 2 rows to mmt_plan';
 END
 
+-- User Role (the old portal's table: role_id, role_name, role_code, ...)
+IF OBJECT_ID(N'dbo.mmt_user_role', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.mmt_user_role (
+        role_id            INT IDENTITY(1,1) NOT NULL,
+        role_name          NVARCHAR(100)     NOT NULL,
+        role_code          NVARCHAR(50)      NOT NULL,
+        sort_order         INT               NOT NULL CONSTRAINT DF_mmt_user_role_sort_order DEFAULT (0),
+        status             BIT               NOT NULL CONSTRAINT DF_mmt_user_role_status DEFAULT (1),
+        created_by         INT               NOT NULL,
+        created_date       DATETIMEOFFSET    NOT NULL CONSTRAINT DF_mmt_user_role_created_date DEFAULT (SYSDATETIMEOFFSET()),
+        updated_by         INT               NULL,
+        updated_date       DATETIMEOFFSET    NULL,
+        CONSTRAINT PK_mmt_user_role PRIMARY KEY (role_id),
+        CONSTRAINT UQ_mmt_user_role_name UNIQUE (role_name)
+    );
+    PRINT 'Created table mmt_user_role';
+END
+ELSE
+BEGIN
+    -- Existing table with the old date type: Sequelize cannot write to it
+    IF EXISTS (
+        SELECT 1 FROM sys.columns c JOIN sys.types t ON c.user_type_id = t.user_type_id
+        WHERE c.object_id = OBJECT_ID(N'dbo.mmt_user_role') AND c.name = N'created_date' AND t.name <> N'datetimeoffset'
+    )
+    BEGIN
+        DECLARE @drop NVARCHAR(MAX) = N'';
+        SELECT @drop += N'ALTER TABLE dbo.mmt_user_role DROP CONSTRAINT ' + QUOTENAME(dc.name) + N';'
+        FROM sys.default_constraints dc
+        JOIN sys.columns c ON c.object_id = dc.parent_object_id AND c.column_id = dc.parent_column_id
+        WHERE dc.parent_object_id = OBJECT_ID(N'dbo.mmt_user_role') AND c.name IN (N'created_date', N'updated_date');
+        EXEC sp_executesql @drop;
+
+        ALTER TABLE dbo.mmt_user_role ALTER COLUMN updated_date DATETIMEOFFSET NULL;
+        ALTER TABLE dbo.mmt_user_role ALTER COLUMN created_date DATETIMEOFFSET NOT NULL;
+        ALTER TABLE dbo.mmt_user_role ADD CONSTRAINT DF_mmt_user_role_created_date DEFAULT (SYSDATETIMEOFFSET()) FOR created_date;
+        PRINT 'Changed mmt_user_role date columns to DATETIMEOFFSET';
+    END
+END
+
+IF NOT EXISTS (SELECT 1 FROM dbo.mmt_user_role)
+BEGIN
+    INSERT INTO dbo.mmt_user_role (role_name, role_code, sort_order, status, created_by)
+    VALUES (N'Super Admin', N'SA', 1, 1, 0),
+           (N'Admin', N'ADMN', 2, 1, 0),
+           (N'Nodal Officer', N'NO', 3, 1, 0);
+    PRINT 'Added 3 rows to mmt_user_role';
+END
+
 -- Division
 IF OBJECT_ID(N'dbo.mmt_division', N'U') IS NULL
 BEGIN

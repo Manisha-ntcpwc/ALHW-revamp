@@ -14,7 +14,7 @@ const EMPTY = {
   criticalities: [],
   quarters: [],
   titles: [],
-  roles: [],
+  userRoles: [],
   stages: [],
   substages: [],
 }
@@ -24,6 +24,8 @@ export const useMasterStore = create((set, get) => ({
   lists: EMPTY,
   status: 'idle', // idle | loading | ready | error
   error: '',
+  // After a change on the Master Management page: the next form loads them again
+  invalidate: () => set({ status: 'idle', error: '' }),
   load: async () => {
     if (get().status === 'loading' || get().status === 'ready') return
     set({ status: 'loading', error: '' })

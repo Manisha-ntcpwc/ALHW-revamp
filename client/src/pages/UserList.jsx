@@ -12,7 +12,7 @@ import { useMasters } from '../stores/useMasterStore'
 const ROLE_TONES = { [ROLES.SUPER_ADMIN]: 'danger', [ROLES.ADMIN]: 'warning', [ROLES.NODAL_OFFICER]: 'info' }
 
 export default function UserList() {
-  const { roles, error: mastersError } = useMasters()
+  const { userRoles: roles, error: mastersError } = useMasters()
   const currentUserId = useAuthStore((s) => s.user?.id)
   const [users, setUsers] = useState([])
   const [loading, setLoading] = useState(true)

@@ -23,7 +23,7 @@ const selectCls =
 
 // ── Edit User Modal ────────────────────────────────────────────
 export function EditUserModal({ user, isSelf = false, onClose, onSave }) {
-  const { roles } = useMasters()
+  const { userRoles: roles } = useMasters()
   const [form, setForm] = useState({
     userName:    user?.userName    ?? '',
     designation: user?.designation ?? '',
@@ -82,7 +82,7 @@ export function EditUserModal({ user, isSelf = false, onClose, onSave }) {
 
 // ── Add User Modal ─────────────────────────────────────────────
 export function AddUserModal({ onClose, onSave }) {
-  const { roles, titles } = useMasters()
+  const { userRoles: roles, titles } = useMasters()
   const [form, setForm] = useState({
     title:       '',
     userName:    '',

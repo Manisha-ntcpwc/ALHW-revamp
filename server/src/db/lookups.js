@@ -65,8 +65,20 @@ async function seedLookups() {
     console.log(`[db] filled ${Model.getTableName()}`)
   }
   if (!(await MmtUserRole.count())) {
-    await MmtUserRole.bulkCreate(USER_ROLES.map(([name, code]) => ({ name, code })))
+    // One at a time so the model's hooks run; created_by is required (0 = loaded by the system)
+    for (const [name, roleCode] of USER_ROLES) {
+      await MmtUserRole.create({ name, roleCode, createdBy: 0 })
+    }
     console.log('[db] filled mmt_user_role')
+  }
+  // The permission rules compare role names exactly; some databases were
+  // filled with "SUPER ADMIN"
+  for (const row of await MmtUserRole.findAll()) {
+    const name = Object.values(ROLES).find((r) => r.toLowerCase() === row.name.toLowerCase())
+    if (name && name !== row.name) {
+      await MmtUserRole.update({ name }, { where: { id: row.id } })
+      console.log(`[db] mmt_user_role: renamed "${row.name}" to "${name}"`)
+    }
   }
 
   const [marked] = await User.update(

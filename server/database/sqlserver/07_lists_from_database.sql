@@ -11,6 +11,9 @@
      substage with substage_id. Stops, changing nothing, if a row has a sub-stage that is not in
      mmt_project_substage.
 
+  5. mmt_user_role: adds sort_order when missing and corrects the name
+     "SUPER ADMIN" to "Super Admin", as the permission rules spell it.
+
   stage_key and substage_key are used by the application: do not change them.
   Names, labels, order and status may be changed.
 
@@ -211,6 +214,13 @@ BEGIN
             FOREIGN KEY (substage_id) REFERENCES dbo.mmt_project_substage (substage_id);';
     PRINT 'tbl_project_file: replaced substage with substage_id';
 END
+
+-- ── 5. Roles ─────────────────────────────────────────────────
+
+IF COL_LENGTH(N'dbo.mmt_user_role', N'sort_order') IS NULL
+    ALTER TABLE dbo.mmt_user_role ADD sort_order INT NOT NULL CONSTRAINT DF_mmt_user_role_sort_order DEFAULT (0);
+UPDATE dbo.mmt_user_role SET role_name = N'Super Admin'
+WHERE role_name = N'SUPER ADMIN' COLLATE Latin1_General_CS_AS;
 
 COMMIT TRANSACTION;
 GO

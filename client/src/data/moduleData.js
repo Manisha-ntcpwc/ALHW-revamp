@@ -11,7 +11,7 @@ export const moduleGroups = [
   {
     group: 'Master Management',
     items: [
-      { key: 'master-mgmt', label: 'Master Management', enabled: false },
+      { key: 'master-mgmt', label: 'Master Management', enabled: true },
     ],
   },
   {
