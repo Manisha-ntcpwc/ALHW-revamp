@@ -1,7 +1,7 @@
 // Stage-wise tabs of the project list (ALHW UI - LIST PAGE sheet).
 //
 // Values a project has not been given yet (reference number, expected dates,
-// awarded / closure cost) show as "—".
+// awarded / closure cost) show as "-".
 
 import { currentStageKey } from './projectWorkflow'
 

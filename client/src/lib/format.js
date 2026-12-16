@@ -7,9 +7,9 @@ export const formatDateTime = (value) =>
         hour: '2-digit',
         minute: '2-digit',
       })
-    : '—'
+    : '-'
 
-// "12 Mar 2026" for a date (or date-time) value; "—" when empty
+// "12 Mar 2026" for a date (or date-time) value; "-" when empty
 export const formatDate = (value) =>
   value
     ? new Date(String(value).length === 10 ? `${value}T00:00:00` : value).toLocaleDateString('en-IN', {
@@ -17,4 +17,4 @@ export const formatDate = (value) =>
         month: 'short',
         year: 'numeric',
       })
-    : '—'
+    : '-'

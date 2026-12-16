@@ -17,7 +17,7 @@ const { ROLES } = require('../constants/roles')
 // Ids and names as the spec gives them
 const PROJECT_STAGES = [
   { id: 0, name: 'Not Started', key: 'details', projectStage: null, stepLabel: 'Project Details', stepHint: 'Details & location' },
-  { id: 1, name: 'Project Planning', key: 'planning', projectStage: 'Under Detailed Study', stepLabel: 'Prefeasibility / DPR', stepHint: 'Survey & DPR preparation' },
+  { id: 1, name: 'Project Planning', key: 'planning', projectStage: 'Under Detailed Study', stepLabel: 'Project Planning (Prefeasibility)', stepHint: 'Survey & DPR preparation' },
   { id: 2, name: 'Under Tendering', key: 'tendering', projectStage: 'Under Tendering', stepLabel: 'Tendering / Award', stepHint: 'Tender & award of contract' },
   { id: 3, name: 'Under Implementation', key: 'implementation', projectStage: 'Under Implementation', stepLabel: 'Under Implementation', stepHint: 'Progress, expenditure, outcomes' },
   { id: 4, name: 'Completed', key: 'completion', projectStage: 'Project Completed', stepLabel: 'Project Completion', stepHint: 'Completion date & certificate' },
@@ -51,6 +51,13 @@ async function seedStages() {
   for (const { id, key, projectStage, stepLabel, stepHint } of PROJECT_STAGES) {
     await MmtProjectStage.update({ key, projectStage, stepLabel, stepHint }, { where: { id, key: null } })
   }
+  // Databases filled before this stage was relabelled; a label edited by hand is left alone
+  const planning = PROJECT_STAGES.find((s) => s.key === 'planning')
+  const [relabelled] = await MmtProjectStage.update(
+    { stepLabel: planning.stepLabel },
+    { where: { key: 'planning', stepLabel: 'Prefeasibility / DPR' } }
+  )
+  if (relabelled) console.log(`[db] mmt_project_stage: relabelled the planning stage "${planning.stepLabel}"`)
   if (!(await MmtProjectSubstage.count())) {
     await MmtProjectSubstage.bulkCreate(PROJECT_SUBSTAGES)
     console.log('[db] filled mmt_project_substage')

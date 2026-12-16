@@ -63,11 +63,11 @@ function RequestHistory({ requests }) {
             <span className="text-xs text-ink-faint">{formatDateTime(r.createdAt)}</span>
           </div>
           <p className="text-ink">{r.reason}</p>
-          <p className="mt-1 text-xs text-ink-faint">Raised by {r.requester?.userName ?? '—'}</p>
+          <p className="mt-1 text-xs text-ink-faint">Raised by {r.requester?.userName ?? '-'}</p>
           {r.decider && (
             <p className="mt-1 text-xs text-ink-dim">
               {r.status} by {r.decider.userName} on {formatDateTime(r.decidedAt)}
-              {r.decisionRemarks ? ` — “${r.decisionRemarks}”` : ''}
+              {r.decisionRemarks ? ` - “${r.decisionRemarks}”` : ''}
             </p>
           )}
         </li>

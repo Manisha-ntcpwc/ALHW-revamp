@@ -129,12 +129,17 @@ UPDATE s SET stage_key = v.stage_key, project_stage = v.project_stage, step_labe
 FROM dbo.mmt_project_stage s
 JOIN (VALUES
     (0, N''details'',        NULL,                      N''Project Details'',      N''Details & location''),
-    (1, N''planning'',       N''Under Detailed Study'', N''Prefeasibility / DPR'', N''Survey & DPR preparation''),
+    (1, N''planning'',       N''Under Detailed Study'', N''Project Planning (Prefeasibility)'', N''Survey & DPR preparation''),
     (2, N''tendering'',      N''Under Tendering'',      N''Tendering / Award'',    N''Tender & award of contract''),
     (3, N''implementation'', N''Under Implementation'', N''Under Implementation'', N''Progress, expenditure, outcomes''),
     (4, N''completion'',     N''Project Completed'',    N''Project Completion'',   N''Completion date & certificate'')
 ) v (stage_id, stage_key, project_stage, step_label, step_hint) ON v.stage_id = s.stage_id
 WHERE s.stage_key IS NULL;';
+
+-- Databases filled before this stage was relabelled
+EXEC sp_executesql N'
+UPDATE dbo.mmt_project_stage SET step_label = N''Project Planning (Prefeasibility)''
+WHERE stage_key = N''planning'' AND step_label = N''Prefeasibility / DPR'';';
 
 -- ── 3. Sub-stages ────────────────────────────────────────────
 

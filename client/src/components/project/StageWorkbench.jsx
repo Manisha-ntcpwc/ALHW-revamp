@@ -9,7 +9,8 @@ const labelOf = (stage) => stage.stepLabel || stage.name
 /**
  * Frame of the project form: a header strip (ID, stage, name) with the stage
  * cards under it, then the open stage. Stages after the project's current
- * stage are locked; earlier ones are done and can be reopened.
+ * stage are locked; earlier ones are done and can be reopened. Without a
+ * project it frames the form for a new one, which has no stages yet.
  */
 export default function StageWorkbench({ project, statusBadge, currentKey, activeKey, onOpen, children }) {
   const [lockNotice, setLockNotice] = useState('')
@@ -53,12 +54,12 @@ export default function StageWorkbench({ project, statusBadge, currentKey, activ
           <div className="min-w-0 space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
               <span className="rounded border border-white/15 bg-white/15 px-2.5 py-0.5 font-mono text-[11px] font-bold uppercase tracking-wider">
-                {project.status === 'Dropped' ? 'View' : 'Edit'} Project: {project.projectCode}
+                {project ? `${project.status === 'Dropped' ? 'View' : 'Edit'} Project: ${project.projectCode}` : 'New Project'}
               </span>
-              <span className="rounded-full border border-white/25 bg-white/10 px-2.5 py-0.5 text-[10px] font-semibold">{project.stage}</span>
+              {project && <span className="rounded-full border border-white/25 bg-white/10 px-2.5 py-0.5 text-[10px] font-semibold">{project.stage}</span>}
               {statusBadge && <span className="inline-flex rounded-full bg-white p-0.5 shadow-sm">{statusBadge}</span>}
             </div>
-            <h1 className="text-base font-bold leading-snug sm:text-lg">{project.name}</h1>
+            <h1 className="text-base font-bold leading-snug sm:text-lg">{project?.name ?? 'Add Project'}</h1>
           </div>
           <Link
             to="/projects"
@@ -68,37 +69,39 @@ export default function StageWorkbench({ project, statusBadge, currentKey, activ
           </Link>
         </div>
 
-        <nav aria-label="Project stages" className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
-          {stages.map((stage) => {
-            const state = stateOf(stage)
-            const isDone = state === 'done' || state === 'doneActive'
-            return (
-              <button
-                key={stage.key}
-                type="button"
-                onClick={() => open(stage)}
-                aria-current={stage.key === activeKey ? 'step' : undefined}
-                aria-disabled={state === 'locked'}
-                title={state === 'locked' ? 'Locked' : labelOf(stage)}
-                className={`flex flex-col justify-between rounded-xl border p-2.5 text-left transition-colors ${cardCls[state]}`}
-              >
-                <span className="flex items-center justify-between">
-                  <span className="text-[10px] font-bold tracking-widest opacity-80">{stage.key === 'details' ? 'DETAILS' : `STAGE 0${stage.id}`}</span>
-                  <span
-                    className={`flex h-[18px] w-[18px] items-center justify-center rounded-full text-[10px] font-bold ${
-                      state === 'active' ? 'bg-seal text-cream' : 'bg-white/25'
-                    }`}
-                    aria-hidden="true"
-                  >
-                    {state === 'locked' ? <Lock size={10} /> : isDone ? <Check size={11} strokeWidth={3} /> : stage.id}
+        {project && (
+          <nav aria-label="Project stages" className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
+            {stages.map((stage) => {
+              const state = stateOf(stage)
+              const isDone = state === 'done' || state === 'doneActive'
+              return (
+                <button
+                  key={stage.key}
+                  type="button"
+                  onClick={() => open(stage)}
+                  aria-current={stage.key === activeKey ? 'step' : undefined}
+                  aria-disabled={state === 'locked'}
+                  title={state === 'locked' ? 'Locked' : labelOf(stage)}
+                  className={`flex flex-col justify-between rounded-xl border p-2.5 text-left transition-colors ${cardCls[state]}`}
+                >
+                  <span className="flex items-center justify-between">
+                    <span className="text-[10px] font-bold tracking-widest opacity-80">{stage.key === 'details' ? 'DETAILS' : `STAGE 0${stage.id}`}</span>
+                    <span
+                      className={`flex h-[18px] w-[18px] items-center justify-center rounded-full text-[10px] font-bold ${
+                        state === 'active' ? 'bg-seal text-cream' : 'bg-white/25'
+                      }`}
+                      aria-hidden="true"
+                    >
+                      {state === 'locked' ? <Lock size={10} /> : isDone ? <Check size={11} strokeWidth={3} /> : stage.id}
+                    </span>
                   </span>
-                </span>
-                <span className="mt-1.5 text-xs font-bold leading-tight">{labelOf(stage)}</span>
-                <span className="mt-0.5 truncate text-[10px] opacity-75">{state === 'locked' ? 'Locked' : stage.stepHint}</span>
-              </button>
-            )
-          })}
-        </nav>
+                  <span className="mt-1.5 text-xs font-bold leading-tight">{labelOf(stage)}</span>
+                  <span className="mt-0.5 truncate text-[10px] opacity-75">{state === 'locked' ? 'Locked' : stage.stepHint}</span>
+                </button>
+              )
+            })}
+          </nav>
+        )}
       </div>
 
       {lockNotice && (

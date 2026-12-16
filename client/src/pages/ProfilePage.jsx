@@ -13,7 +13,7 @@ function ReadOnly({ label, children }) {
   return (
     <div>
       <dt className="text-xs font-medium uppercase tracking-wide text-ink-faint">{label}</dt>
-      <dd className="mt-0.5 text-sm text-ink">{children || '—'}</dd>
+      <dd className="mt-0.5 text-sm text-ink">{children || '-'}</dd>
     </div>
   )
 }
@@ -65,7 +65,7 @@ function DetailsForm({ user }) {
               <select id={id} value={form.title} onChange={set('title')} className={inputCls}>
                 {['', ...withCurrent(titles, form.title)].map((t) => (
                   <option key={t} value={t}>
-                    {t || '—'}
+                    {t || '-'}
                   </option>
                 ))}
               </select>

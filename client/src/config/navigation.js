@@ -1,8 +1,8 @@
-import { LayoutDashboard, Users, Boxes, FolderKanban, ListChecks, FilePlus2, ClipboardList, ListX, Database } from 'lucide-react'
+import { LayoutDashboard, Users, Boxes, FolderKanban, ListChecks, FilePlus2, ClipboardList, ListX, Database, FolderPlus } from 'lucide-react'
 import { ROLES } from '../constants/roles'
 
 // The one navigation list for the top bar and the sidebar. roles = who sees
-// the item (everyone when left out); the routes in App.jsx enforce the same rules.
+// the item or sub-item (everyone when left out); the routes in App.jsx enforce the same rules.
 export const NAV_ITEMS = [
   { key: 'dashboard', i18nKey: 'dashboard', icon: LayoutDashboard, to: '/' },
   {
@@ -35,9 +35,13 @@ export const NAV_ITEMS = [
     to: '/projects',
     children: [
       { key: 'project-list', i18nKey: 'projectList', icon: ClipboardList, to: '/projects' },
+      { key: 'add-project', i18nKey: 'addProject', icon: FolderPlus, to: '/projects/new', roles: [ROLES.NODAL_OFFICER] },
       { key: 'drop-requests', i18nKey: 'dropRequests', icon: ListX, to: '/projects/drop-requests' },
     ],
   },
 ]
 
-export const navForRole = (role) => NAV_ITEMS.filter((item) => !item.roles || item.roles.includes(role))
+const visibleTo = (role) => (item) => !item.roles || item.roles.includes(role)
+
+export const navForRole = (role) =>
+  NAV_ITEMS.filter(visibleTo(role)).map((item) => (item.children ? { ...item, children: item.children.filter(visibleTo(role)) } : item))

@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
-import { CheckCircle2, ChevronDown, Edit2, Eye, FileSearch, Gavel, HardHat, ListX, RotateCcw, SlidersHorizontal, Trash2 } from 'lucide-react'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
+import { CheckCircle2, ChevronDown, Edit2, Eye, FileSearch, Gavel, HardHat, Plus, RotateCcw, SlidersHorizontal, Trash2 } from 'lucide-react'
 import DataTable from '../components/DataTable'
 import { Alert, PageTitle, StatusBadge } from '../components/ui'
+import { primaryBg } from '../components/styles'
+import { canAddProject } from '../constants/roles'
+import { useAuthStore } from '../stores/useAuthStore'
 import { useProjectStore } from '../stores/useProjectStore'
 import { listDropRequests } from '../api/projects'
 import { formatCrore } from '../lib/projectStatus'
@@ -21,7 +24,7 @@ const TAB_ICONS = {
 
 // ── Cells ──────────────────────────────────────────────────────
 
-const dash = <span className="text-ink-faint">—</span>
+const dash = <span className="text-ink-faint">-</span>
 
 function ProjectIdCell({ row }) {
   return (
@@ -288,7 +291,7 @@ function FilterPanel({ tab, filters, setFilter, islands, onReset }) {
 
 function StageTabs({ tabs, active, counts, onChange }) {
   return (
-    <div role="tablist" aria-label="Project stage" className="mb-4 flex overflow-x-auto border-b border-ink/10">
+    <div role="tablist" aria-label="Project stage" className="mb-4 flex overflow-x-auto overflow-y-hidden border-b border-ink/10">
       {tabs.map((tab) => {
         const selected = tab.key === active
         const Icon = TAB_ICONS[tab.key]
@@ -329,6 +332,9 @@ function StageTabs({ tabs, active, counts, onChange }) {
 
 export default function ProjectList() {
   const { projects, loaded, loading, error, fetchProjects } = useProjectStore()
+  const user = useAuthStore((s) => s.user)
+  // Result of adding a project, handed over by the Add Project page
+  const notice = useLocation().state?.notice
   const [searchParams, setSearchParams] = useSearchParams()
   const { stages, ready: mastersReady, error: mastersError } = useMasters()
   const tabs = useMemo(() => stageTabs(stages), [stages])
@@ -353,7 +359,7 @@ export default function ProjectList() {
         for (const r of requests) byProject[r.projectId ?? r.project?.id] ??= r
         setDropDecisions(byProject)
       })
-      .catch(() => {}) // the columns show "—" without them
+      .catch(() => {}) // the columns show "-" without them
     return () => {
       cancelled = true
     }
@@ -420,21 +426,25 @@ export default function ProjectList() {
     </div>
   )
 
-  const dropRequestsLink = (
+  const addProjectLink = canAddProject(user) && (
     <Link
-      to="/projects/drop-requests"
-      className="flex h-8 items-center gap-1.5 rounded border border-ink/15 px-3 text-xs font-semibold text-ink transition-colors hover:bg-slate"
+      to="/projects/new"
+      className="flex h-8 items-center gap-1.5 rounded border border-transparent px-3 text-xs font-semibold text-cream transition-opacity hover:opacity-90"
+      style={primaryBg}
     >
-      <ListX size={13} strokeWidth={1.8} aria-hidden="true" />
-      Drop Requests
+      <Plus size={13} strokeWidth={1.8} aria-hidden="true" />
+      Add Project
     </Link>
   )
 
   return (
     <section className="p-3 sm:p-5 lg:p-6">
-      <PageTitle title="Project List" subtitle="Central Plan Works — All projects under ALHW" />
+      <PageTitle title="Project List" subtitle="Central Plan Works - All projects under ALHW" />
       <div className="rounded-xl border border-ink/10 bg-ivory p-3 shadow-sm sm:p-5">
         {mastersReady && <StageTabs tabs={tabs} active={activeTab} counts={counts} onChange={changeTab} />}
+        <Alert type={notice?.type} className="mb-3">
+          {notice?.text}
+        </Alert>
         <Alert type="error" className="mb-3">
           {error ? `Could not load projects: ${error}` : mastersError && `Could not load the choice lists: ${mastersError}`}
         </Alert>
@@ -448,7 +458,7 @@ export default function ProjectList() {
               columns={COLUMNS[activeTab]}
               data={rows}
               filterSlot={filterSlot}
-              toolbarActions={dropRequestsLink}
+              toolbarActions={addProjectLink}
               panel={filtersOpen ? <FilterPanel tab={activeTab} filters={filters} setFilter={setFilter} islands={islands} onReset={resetFilters} /> : null}
               searchPlaceholder="Search project ID, name, reference…"
               emptyText={filterCount ? 'No projects match these filters.' : `No projects in ${tab.label}.`}
