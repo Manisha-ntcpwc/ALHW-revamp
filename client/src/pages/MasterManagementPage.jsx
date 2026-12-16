@@ -1,10 +1,12 @@
 import { useState, useEffect } from 'react'
-import { Plus, Edit2 } from 'lucide-react'
+import { Plus, Edit2, ChevronLeft, ChevronRight } from 'lucide-react'
 import { Alert, PageTitle } from '../components/ui'
 import { primaryBg } from '../components/styles'
 import { Toggle } from '../components/DataTable'
 import { useAuthStore } from '../stores/useAuthStore'
 import { listMaster, createMaster, updateMaster } from '../api/masters'
+
+const PAGE_SIZE = 10
 
 // key = the response key of GET /api/masters, same as MASTERS in the server model file
 const MASTER_TYPES = [
@@ -32,6 +34,13 @@ const fieldsFor = (type, label) =>
 
 const inputCls = 'h-8 rounded border border-ink/12 bg-ivory px-2 text-sm'
 const modalInputCls = 'h-9 w-full rounded border border-ink/12 bg-ivory px-2 text-sm'
+
+// Up to 5 page numbers around the current page
+const pageNumbers = (page, totalPages) => {
+  const start = Math.max(1, Math.min(page - 2, totalPages - 4))
+  const end = Math.min(totalPages, start + 4)
+  return Array.from({ length: end - start + 1 }, (_, i) => start + i)
+}
 
 // One dialog for both Add and Edit. `initial` is the row being edited (none when adding).
 function MasterFormModal({ title, fields, groups, initial, onClose, onSave }) {
@@ -143,6 +152,7 @@ export default function MasterManagementPage() {
   const [feedback, setFeedback] = useState({ type: null, text: '' })
   const [showAdd, setShowAdd] = useState(false)
   const [editRow, setEditRow] = useState(null) // the row open in the Edit dialog
+  const [page, setPage] = useState(1)
 
   const report = (t, text) => setFeedback({ type: t, text })
   const label = MASTER_TYPES.find((m) => m.key === type).label
@@ -150,10 +160,16 @@ export default function MasterManagementPage() {
   const showCode = type === 'userRoles'
   const columnCount = 4 + (isIsland ? 1 : 0) + (showCode ? 1 : 0)
 
+  const totalPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE))
+  const currentPage = Math.min(page, totalPages)
+  const firstIndex = (currentPage - 1) * PAGE_SIZE
+  const pageRows = rows.slice(firstIndex, firstIndex + PAGE_SIZE)
+
   useEffect(() => {
     setLoading(true)
     setEditRow(null)
     setShowAdd(false)
+    setPage(1)
     const requests = [listMaster(type)]
     if (isIsland) requests.push(listMaster('islandGroups'))
     Promise.all(requests)
@@ -169,7 +185,7 @@ export default function MasterManagementPage() {
 
   const replaceRow = (saved) => setRows((prev) => prev.map((r) => (r.id === saved.id ? saved : r)))
 
-  // Status toggle: errors show at the top of the page
+  // Status toggle: errors show at the top of the card
   const toggleStatus = async (row) => {
     try {
       replaceRow(await updateMaster(type, row.id, { status: !row.status, userId }))
@@ -188,6 +204,7 @@ export default function MasterManagementPage() {
   const handleAdd = async (values) => {
     const created = await createMaster(type, { ...normalise(values), sortOrder: rows.length + 1 })
     setRows((prev) => [...prev, created])
+    setPage(Math.ceil((rows.length + 1) / PAGE_SIZE)) // show the page with the new row
     setShowAdd(false)
     report('success', `Added "${created.name}".`)
   }
@@ -199,35 +216,43 @@ export default function MasterManagementPage() {
     report('success', `Updated "${saved.name}".`)
   }
 
+  const pageBtnCls = (active) =>
+    `flex h-8 min-w-8 items-center justify-center rounded border px-2 text-xs font-semibold transition-colors ${
+      active ? 'border-transparent text-cream' : 'border-ink/12 text-ink-dim hover:bg-ink/5'
+    }`
+
   return (
     <section className="p-3 sm:p-5 lg:p-6">
       <PageTitle title="Master Management" subtitle="Manage the choices used in the project form" />
+
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <label htmlFor="master-type" className="text-sm font-medium text-ink-dim">
+          Master:
+        </label>
+        <select
+          id="master-type"
+          value={type}
+          onChange={(e) => setType(e.target.value)}
+          className={`${inputCls} h-9 font-semibold`}
+        >
+          {MASTER_TYPES.map((m) => (
+            <option key={m.key} value={m.key}>
+              {m.label}
+            </option>
+          ))}
+        </select>
+      </div>
 
       <div className="rounded-xl border border-ink/10 bg-ivory p-3 shadow-sm sm:p-5">
         <Alert type={feedback.type ?? 'info'} className="mb-3">
           {feedback.text}
         </Alert>
 
-        <div className="mb-4 flex flex-wrap items-center gap-3">
-          <label htmlFor="master-type" className="text-sm font-medium text-ink-dim">
-            Master:
-          </label>
-          <select
-            id="master-type"
-            value={type}
-            onChange={(e) => setType(e.target.value)}
-            className={`${inputCls} h-9 font-semibold`}
-          >
-            {MASTER_TYPES.map((m) => (
-              <option key={m.key} value={m.key}>
-                {m.label}
-              </option>
-            ))}
-          </select>
-
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-base font-semibold text-ink">{label} List</h2>
           <button
             onClick={() => setShowAdd(true)}
-            className="ml-auto flex h-9 items-center gap-1.5 rounded px-3 text-xs font-semibold text-cream hover:opacity-90"
+            className="flex h-9 items-center gap-1.5 rounded px-3 text-xs font-semibold text-cream hover:opacity-90"
             style={primaryBg}
           >
             <Plus size={14} strokeWidth={1.8} aria-hidden="true" />
@@ -238,49 +263,91 @@ export default function MasterManagementPage() {
         {loading ? (
           <p className="py-8 text-center text-sm text-ink-dim">Loading…</p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr className="border-b border-ink/10 text-xs uppercase text-ink-faint">
-                  <th className="px-3 py-2">S.No</th>
-                  <th className="px-3 py-2">{label} Name</th>
-                  {showCode && <th className="px-3 py-2">Role Code</th>}
-                  {isIsland && <th className="px-3 py-2">Island Group</th>}
-                  <th className="px-3 py-2">Status</th>
-                  <th className="px-3 py-2">Edit</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row, i) => (
-                  <tr key={row.id} className="border-b border-ink/5">
-                    <td className="px-3 py-2 text-ink-faint">{i + 1}</td>
-                    <td className="px-3 py-2">{row.name}</td>
-                    {showCode && <td className="px-3 py-2">{row.roleCode ?? '-'}</td>}
-                    {isIsland && <td className="px-3 py-2">{groupName(row.islandGroupId) ?? '-'}</td>}
-                    <td className="px-3 py-2">
-                      <Toggle checked={row.status} onChange={() => toggleStatus(row)} label={`Toggle ${row.name}`} />
-                    </td>
-                    <td className="px-3 py-2">
+          <>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead>
+                  <tr className="border-b border-ink/10 text-xs uppercase text-ink-faint">
+                    <th className="px-3 py-2">S.No</th>
+                    <th className="px-3 py-2">{label} Name</th>
+                    {showCode && <th className="px-3 py-2">Role Code</th>}
+                    {isIsland && <th className="px-3 py-2">Island Group</th>}
+                    <th className="px-3 py-2">Status</th>
+                    <th className="px-3 py-2">Edit</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {pageRows.map((row, i) => (
+                    <tr key={row.id} className="border-b border-ink/5">
+                      <td className="px-3 py-2 text-ink-faint">{firstIndex + i + 1}</td>
+                      <td className="px-3 py-2">{row.name}</td>
+                      {showCode && <td className="px-3 py-2">{row.roleCode ?? '-'}</td>}
+                      {isIsland && <td className="px-3 py-2">{groupName(row.islandGroupId) ?? '-'}</td>}
+                      <td className="px-3 py-2">
+                        <Toggle checked={row.status} onChange={() => toggleStatus(row)} label={`Toggle ${row.name}`} />
+                      </td>
+                      <td className="px-3 py-2">
+                        <button
+                          onClick={() => setEditRow(row)}
+                          className="rounded p-1 text-ink-dim hover:bg-seal/10 hover:text-seal"
+                          aria-label={`Edit ${row.name}`}
+                        >
+                          <Edit2 size={14} strokeWidth={1.8} />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                  {rows.length === 0 && (
+                    <tr>
+                      <td colSpan={columnCount} className="px-3 py-8 text-center text-ink-dim">
+                        No entries yet.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            {rows.length > 0 && (
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                <p className="text-xs text-ink-dim">
+                  Showing {firstIndex + 1} to {Math.min(firstIndex + PAGE_SIZE, rows.length)} of {rows.length}
+                </p>
+
+                {totalPages > 1 && (
+                  <nav aria-label="Pagination" className="flex items-center gap-1">
+                    <button
+                      onClick={() => setPage(currentPage - 1)}
+                      disabled={currentPage === 1}
+                      className={`${pageBtnCls(false)} disabled:cursor-not-allowed disabled:opacity-40`}
+                      aria-label="Previous page"
+                    >
+                      <ChevronLeft size={14} strokeWidth={1.8} />
+                    </button>
+                    {pageNumbers(currentPage, totalPages).map((n) => (
                       <button
-                        onClick={() => setEditRow(row)}
-                        className="rounded p-1 text-ink-dim hover:bg-seal/10 hover:text-seal"
-                        aria-label={`Edit ${row.name}`}
+                        key={n}
+                        onClick={() => setPage(n)}
+                        aria-current={n === currentPage ? 'page' : undefined}
+                        className={pageBtnCls(n === currentPage)}
+                        style={n === currentPage ? primaryBg : undefined}
                       >
-                        <Edit2 size={14} strokeWidth={1.8} />
+                        {n}
                       </button>
-                    </td>
-                  </tr>
-                ))}
-                {rows.length === 0 && (
-                  <tr>
-                    <td colSpan={columnCount} className="px-3 py-8 text-center text-ink-dim">
-                      No entries yet.
-                    </td>
-                  </tr>
+                    ))}
+                    <button
+                      onClick={() => setPage(currentPage + 1)}
+                      disabled={currentPage === totalPages}
+                      className={`${pageBtnCls(false)} disabled:cursor-not-allowed disabled:opacity-40`}
+                      aria-label="Next page"
+                    >
+                      <ChevronRight size={14} strokeWidth={1.8} />
+                    </button>
+                  </nav>
                 )}
-              </tbody>
-            </table>
-          </div>
+              </div>
+            )}
+          </>
         )}
       </div>
 

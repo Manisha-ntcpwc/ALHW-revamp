@@ -16,7 +16,7 @@ const PROJECT_STAGES = [
 
 const USER_ROLES = [
   [ROLES.SUPER_ADMIN, 'SA'],
-  [ROLES.ADMIN, 'ADMN'],
+  [ROLES.ADMIN, 'ADMIN'],
   [ROLES.NODAL_OFFICER, 'NO'],
 ]
 
