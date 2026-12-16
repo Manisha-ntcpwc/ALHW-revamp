@@ -2,6 +2,7 @@ const {
   sequelize,
   Project,
   ProjectCostRevision,
+  ProjectDateRevision,
   ProjectSubstage,
   ProjectActivity,
   ProjectExpenditure,
@@ -41,18 +42,38 @@ async function loadSubstages(projectId) {
 const loadCostRevisions = (projectId) =>
   ProjectCostRevision.findAll({ where: { projectId }, include: [byUser], order: [['id', 'ASC']] })
 
+// substage: the key of the sub-stage each revision belongs to
+async function loadDateRevisions(projectId) {
+  const rows = await ProjectDateRevision.findAll({
+    where: { projectId },
+    include: [byUser, { association: 'master', attributes: ['key'] }],
+    order: [['id', 'ASC']],
+  })
+  return rows.map((row) => {
+    const { master, ...values } = row.get({ plain: true })
+    return { ...values, substage: master.key }
+  })
+}
+
 exports.getRecords = async (req, res) => {
   const project = await findProject(req.params.id)
   const where = { projectId: project.id }
-  const [substages, costRevisions, activities, expenditures, outcomes, files] = await Promise.all([
+  const [substages, costRevisions, dateRevisions, activities, expenditures, outcomes, files] = await Promise.all([
     loadSubstages(project.id),
     loadCostRevisions(project.id),
+    loadDateRevisions(project.id),
     ProjectActivity.findAll({ where, order: [['id', 'ASC']] }),
     ProjectExpenditure.findAll({ where, order: [['financialYear', 'ASC'], ['quarter', 'ASC']] }),
     ProjectOutcome.findAll({ where, order: [['id', 'ASC']] }),
     ProjectFile.findAll({ where, include: fileIncludes, order: [['id', 'ASC']] }),
   ])
-  res.json({ substages, costRevisions, activities, expenditures, outcomes, files: files.map(fileToResponse) })
+  res.json({ substages, costRevisions, dateRevisions, activities, expenditures, outcomes, files: files.map(fileToResponse) })
+}
+
+function requireRemarks(body) {
+  const remarks = requireString(body?.remarks, 'Remarks')
+  if (remarks.length > 300) throw badRequest('Remarks must be at most 300 characters')
+  return remarks
 }
 
 // ── Cost revision ─────────────────────────────────────────────
@@ -61,8 +82,7 @@ exports.reviseCost = async (req, res) => {
   const project = await findEditableProject(req.params.id)
   const revisedCost = requireNumber(req.body?.cost, 'Revised Cost', { min: 0 })
   if (!(revisedCost > 0)) throw badRequest('Revised Cost must be more than 0')
-  const remarks = requireString(req.body?.remarks, 'Remarks')
-  if (remarks.length > 300) throw badRequest('Remarks must be at most 300 characters')
+  const remarks = requireRemarks(req.body)
 
   await sequelize.transaction(async (transaction) => {
     await ProjectCostRevision.create(
@@ -97,7 +117,23 @@ function cleanSubstage(master, input) {
   return Object.fromEntries(Object.entries(row).filter(([, v]) => v !== undefined))
 }
 
+// A planned date is entered once; after that it changes only with a revision,
+// so that every change is in the history
+function checkPlannedDates(label, existing, values) {
+  for (const field of ['plannedStart', 'plannedEnd']) {
+    if (existing[field] && values[field] !== undefined && values[field] !== existing[field]) {
+      throw conflict(`${label}: the planned dates are already saved. Reload the page and use Revise to change them`)
+    }
+  }
+  checkOrder(
+    values.plannedStart ?? existing.plannedStart,
+    values.plannedEnd ?? existing.plannedEnd,
+    `${label}: the planned end date cannot be before the start date`
+  )
+}
+
 // Body: { substages: { prefeasibility: { plannedStart, ... }, dpr: {...} } }
+// A field that is left out keeps its value.
 exports.saveSubstages = async (req, res) => {
   const project = await findEditableProject(req.params.id)
   const input = req.body?.substages
@@ -107,13 +143,14 @@ exports.saveSubstages = async (req, res) => {
   const cleaned = Object.entries(input).map(([key, value]) => {
     const master = masters.get(key)
     if (!master) throw badRequest(`Unknown sub-stage: ${key}`)
-    return [master.id, cleanSubstage(master, value ?? {})]
+    return [master, cleanSubstage(master, value ?? {})]
   })
 
   await sequelize.transaction(async (transaction) => {
-    for (const [substageId, values] of cleaned) {
+    for (const [{ id: substageId, name }, values] of cleaned) {
       const existing = await ProjectSubstage.findOne({ where: { projectId: project.id, substageId }, transaction })
       if (existing) {
+        checkPlannedDates(name, existing, values)
         await existing.update({ ...values, updatedBy: req.user.id }, { transaction })
       } else {
         await ProjectSubstage.create(
@@ -125,6 +162,51 @@ exports.saveSubstages = async (req, res) => {
   })
 
   res.json({ substages: await loadSubstages(project.id) })
+}
+
+// Body: { plannedStart, plannedEnd, remarks }. Either date or both: one left
+// out stays as it is. The new dates replace the planned dates; the old ones
+// are kept in the history.
+exports.reviseSubstageDates = async (req, res) => {
+  const project = await findEditableProject(req.params.id)
+  const master = (await activeSubstages()).find((m) => m.key === req.params.key)
+  if (!master) throw notFound('Sub-stage not found')
+  const revisedStart = optionalDate(req.body?.plannedStart, 'Revised Start Date')
+  const revisedEnd = optionalDate(req.body?.plannedEnd, 'Revised End Date')
+  if (!revisedStart && !revisedEnd) throw badRequest('Give a revised start date or end date')
+  const remarks = requireRemarks(req.body)
+
+  await sequelize.transaction(async (transaction) => {
+    const row = await ProjectSubstage.findOne({
+      where: { projectId: project.id, substageId: master.id },
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    })
+    if (!row?.plannedStart && !row?.plannedEnd) throw badRequest(`${master.name}: save the planned dates before revising them`)
+    if (row.notApplicable) throw badRequest(`${master.name} is marked not applicable`)
+    const plannedStart = revisedStart || row.plannedStart
+    const plannedEnd = revisedEnd || row.plannedEnd
+    checkOrder(plannedStart, plannedEnd, 'The planned end date cannot be before the start date')
+    if (row.plannedStart === plannedStart && row.plannedEnd === plannedEnd) throw badRequest('The revised dates are the same as the current ones')
+
+    await ProjectDateRevision.create(
+      {
+        projectId: project.id,
+        substageId: master.id,
+        previousStart: row.plannedStart,
+        previousEnd: row.plannedEnd,
+        revisedStart: plannedStart,
+        revisedEnd: plannedEnd,
+        remarks,
+        revisedBy: req.user.id,
+      },
+      { transaction }
+    )
+    await row.update({ plannedStart, plannedEnd, updatedBy: req.user.id }, { transaction })
+  })
+
+  const [substages, dateRevisions] = await Promise.all([loadSubstages(project.id), loadDateRevisions(project.id)])
+  res.status(201).json({ substages, dateRevisions })
 }
 
 // ── Lists of the Under Implementation tabs ────────────────────

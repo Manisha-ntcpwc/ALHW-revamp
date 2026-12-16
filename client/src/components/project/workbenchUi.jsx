@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Loader2, Paperclip, Pencil, Trash2, Upload, X } from 'lucide-react'
+import { History, Loader2, Paperclip, Pencil, Trash2, Upload, X } from 'lucide-react'
 import { todayIso } from '../../lib/projectWorkflow'
 import { formatBytes, useProjectFiles } from './projectFiles'
 
@@ -237,9 +237,11 @@ export function FilePick({ files = [], onPick, accept, disabled, label = 'Upload
 // ── Sub-stage date table (planned / actual) ───────────────────
 //
 // value: { [rowKey]: { plannedStart, plannedEnd, actualStart, actualEnd, notApplicable } }
+// saved: the same, as last saved. A saved planned date is read-only: it changes
+// with onRevise(row); onHistory(row) shows its changes.
 // Each row's documents are uploaded files of category "substage".
 
-export function SubStageTable({ rows, value = {}, onChange, disabled }) {
+export function SubStageTable({ rows, value = {}, saved = {}, onChange, onRevise, onHistory, disabled }) {
   const { files, upload } = useProjectFiles()
   const rowValue = (key) => value[key] ?? {}
   const setRow = (key, changes) => onChange({ ...value, [key]: { ...rowValue(key), ...changes } })
@@ -268,11 +270,11 @@ export function SubStageTable({ rows, value = {}, onChange, disabled }) {
           <thead className="text-[11px] uppercase tracking-wider text-cream" style={{ background: 'linear-gradient(90deg, var(--color-brown) 0%, var(--color-brown-deep) 100%)' }}>
             <tr>
               <th rowSpan={2} className={`${th} text-left`}>Sub-Stages</th>
-              <th colSpan={2} className={th}>Planned Date</th>
+              <th colSpan={3} className={th}>Planned Date</th>
               <th colSpan={2} className={th}>Actual Date</th>
             </tr>
             <tr className="text-[10px]">
-              {['Start Date', 'End Date', 'Start Date', 'End Date'].map((h, i) => (
+              {['Start Date', 'End Date', 'Revision', 'Start Date', 'End Date'].map((h, i) => (
                 <th key={i} className={th}>{h}</th>
               ))}
             </tr>
@@ -280,6 +282,8 @@ export function SubStageTable({ rows, value = {}, onChange, disabled }) {
           <tbody className="divide-y divide-ink/8">
             {rows.map((row, i) => {
               const v = rowValue(row.key)
+              const planned = saved[row.key] ?? {}
+              const hasPlanned = !!(planned.plannedStart || planned.plannedEnd)
               return (
                 <tr key={row.key} className={`align-top ${i % 2 ? 'bg-slate/30' : 'bg-ivory'}`}>
                   <td className="min-w-[210px] px-3 py-3">
@@ -301,8 +305,27 @@ export function SubStageTable({ rows, value = {}, onChange, disabled }) {
                     </div>
                     {row.extra?.(v, (changes) => setRow(row.key, changes))}
                   </td>
-                  <td className="px-2 py-3">{dateCell(row, 'plannedStart')}</td>
-                  <td className="px-2 py-3">{dateCell(row, 'plannedEnd', { min: v.plannedStart })}</td>
+                  <td className="px-2 py-3">{dateCell(row, 'plannedStart', { disabled: !!planned.plannedStart })}</td>
+                  <td className="px-2 py-3">{dateCell(row, 'plannedEnd', { min: v.plannedStart, disabled: !!planned.plannedEnd })}</td>
+                  <td className="px-2 py-3">
+                    <div className="flex justify-center gap-1.5">
+                      {!disabled && (
+                        <WbButton
+                          variant="pillInfo"
+                          size="sm"
+                          disabled={v.notApplicable || !hasPlanned}
+                          title={hasPlanned ? undefined : 'Save the planned dates first'}
+                          onClick={() => onRevise(row)}
+                          aria-label={`Revise planned dates of ${row.name}`}
+                        >
+                          <Pencil size={11} aria-hidden="true" /> Revise
+                        </WbButton>
+                      )}
+                      <WbButton variant="pillSuccess" size="sm" onClick={() => onHistory(row)} aria-label={`Planned date history of ${row.name}`}>
+                        <History size={11} aria-hidden="true" /> History
+                      </WbButton>
+                    </div>
+                  </td>
                   <td className="px-2 py-3">{dateCell(row, 'actualStart', { max: todayIso() })}</td>
                   <td className="px-2 py-3">{dateCell(row, 'actualEnd', { min: v.actualStart, max: todayIso() })}</td>
                 </tr>

@@ -6,13 +6,14 @@
   table that already exists is left as it is.
 
   1. Adds the Project Details, tendering and completion columns to tbl_project.
-  2. Drops what earlier versions created for revising sub-stage dates:
+  2. Drops what earlier versions created for revising sub-stage dates
+     (08_planned_date_revisions.sql has the current table):
      tbl_project_substage_revision and tbl_project_substage.revised_start /
      revised_end, and tbl_project.tender_calls (no longer recorded).
   3. Creates the tables for what the stage workbench records per project:
        tbl_project_cost_revision      every change of the project cost
        tbl_project_substage           Prefeasibility / DPR and Tendering / Award dates
-                                      (planned and actual; sub-stage dates are not revised)
+                                      (planned and actual)
        tbl_project_activity          Milestone & Delay
        tbl_project_expenditure        Expenditure Details (one row per year and quarter)
        tbl_project_outcome            Actual Outcomes
@@ -94,8 +95,9 @@ BEGIN
     PRINT 'Created table tbl_project_cost_revision';
 END
 
--- Sub-stage dates are no longer revised. Databases made by earlier versions
--- of this script have a revision table and revised date columns: drop them.
+-- Databases made by earlier versions of this script have a sub-stage revision
+-- table and revised date columns that are no longer used: drop them.
+-- (Revisions are now in tbl_project_date_revision, see 08.)
 IF OBJECT_ID(N'dbo.tbl_project_substage_revision', N'U') IS NOT NULL
 BEGIN
     DROP TABLE dbo.tbl_project_substage_revision;

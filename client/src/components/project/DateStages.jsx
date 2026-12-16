@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { ArrowRight, Award, ClipboardCheck, FileSearch, Save } from 'lucide-react'
 import { Alert } from '../ui'
-import { saveSubstages } from '../../api/projects'
+import { reviseSubstageDates, saveSubstages } from '../../api/projects'
 import { projectStageOf, todayIso } from '../../lib/projectWorkflow'
 import { useMasters } from '../../stores/useMasterStore'
 import { useProjectFiles } from './projectFiles'
+import { PlannedDateHistoryModal, RevisePlannedDatesModal } from './PlannedDateModals'
 import { FilePick, SectionHeader, SubStageTable, SubmitBar, WbButton, WbField, wbCellInput, wbInput } from './workbenchUi'
 
 // Every applicable sub-stage has its actual end date
@@ -13,23 +14,42 @@ const allDone = (rows, value = {}) => rows.length > 0 && rows.every((r) => value
 // The sub-stages a stage's screen shows, from the master table
 const substagesOf = (substages, stageKey) => substages.filter((s) => s.stageKey === stageKey)
 
-const SUBSTAGE_FIELDS = ['plannedStart', 'plannedEnd', 'actualStart', 'actualEnd', 'notApplicable']
-
-// What the server takes for the given rows
-const substagePayload = (rows, value) =>
+// What the server takes for the given rows. Planned dates are sent only when
+// first entered: saved ones change with a revision.
+const substagePayload = (rows, value, saved) =>
   Object.fromEntries(
-    rows.map((r) => [r.key, Object.fromEntries(SUBSTAGE_FIELDS.map((f) => [f, value[r.key]?.[f] ?? (f === 'notApplicable' ? false : null)]))])
+    rows.map(({ key }) => {
+      const v = value[key] ?? {}
+      const planned = ['plannedStart', 'plannedEnd'].filter((f) => v[f] && !saved[key]?.[f])
+      return [
+        key,
+        {
+          ...Object.fromEntries(planned.map((f) => [f, v[f]])),
+          actualStart: v.actualStart ?? null,
+          actualEnd: v.actualEnd ?? null,
+          notApplicable: v.notApplicable ?? false,
+        },
+      ]
+    })
   )
 
 // The date table of a stage: local edits, saved to the server on demand
 function useSubstages(rows, { project, records, updateRecords }) {
-  const [value, setValue] = useState(records.substages ?? {})
+  const saved = records.substages ?? {}
+  const [value, setValue] = useState(saved)
   const apply = ({ substages }) => {
     updateRecords({ substages })
     setValue(substages)
   }
-  const save = async () => apply(await saveSubstages(project.id, substagePayload(rows, value)))
-  return { value, setValue, save }
+  const save = async () => apply(await saveSubstages(project.id, substagePayload(rows, value, saved)))
+  // Only the planned dates are taken over: other edits of the table may be unsaved
+  const revise = async (key, revision) => {
+    const { substages, dateRevisions } = await reviseSubstageDates(project.id, key, revision)
+    updateRecords({ substages, dateRevisions })
+    const { plannedStart, plannedEnd } = substages[key]
+    setValue((v) => ({ ...v, [key]: { ...v[key], plannedStart, plannedEnd } }))
+  }
+  return { value, setValue, save, saved, revise, revisions: records.dateRevisions ?? [] }
 }
 
 function useStageStatus() {
@@ -47,7 +67,42 @@ function useStageStatus() {
       setBusy(false)
     }
   }
-  return { status, busy, run }
+  const succeed = (text) => setStatus({ type: 'success', text })
+  return { status, busy, run, succeed }
+}
+
+// The date table with the Revise and History windows of its planned dates
+function StageDateTable({ rows, table, disabled, onRevised }) {
+  const [open, setOpen] = useState(null) // { mode: 'revise' | 'history', row }
+  const close = () => setOpen(null)
+  return (
+    <>
+      <SubStageTable
+        rows={rows}
+        value={table.value}
+        saved={table.saved}
+        onChange={table.setValue}
+        disabled={disabled}
+        onRevise={(row) => setOpen({ mode: 'revise', row })}
+        onHistory={(row) => setOpen({ mode: 'history', row })}
+      />
+      {open?.mode === 'revise' && (
+        <RevisePlannedDatesModal
+          name={open.row.name}
+          current={table.saved[open.row.key]}
+          onClose={close}
+          onRevise={async (revision) => {
+            await table.revise(open.row.key, revision)
+            close()
+            onRevised(`${open.row.name}: planned dates revised.`)
+          }}
+        />
+      )}
+      {open?.mode === 'history' && (
+        <PlannedDateHistoryModal name={open.row.name} revisions={table.revisions.filter((r) => r.substage === open.row.key)} onClose={close} />
+      )}
+    </>
+  )
 }
 
 function StageFooter({ disabled, isCurrent, busy, canAdvance, advanceLabel, advanceHint, onSave, onAdvance }) {
@@ -79,7 +134,7 @@ export function PlanningStage({ disabled, isCurrent, onAdvance, ...props }) {
     <div className="space-y-5">
       <SectionHeader icon={FileSearch} title="Prefeasibility Survey / DPR Preparation" subtitle="Planned and actual dates of each sub-stage, with its document" />
       <Alert type={s.status.type ?? 'info'}>{s.status.text}</Alert>
-      <SubStageTable rows={rows} value={table.value} onChange={table.setValue} disabled={disabled} />
+      <StageDateTable rows={rows} table={table} disabled={disabled} onRevised={s.succeed} />
       <StageFooter
         disabled={disabled}
         isCurrent={isCurrent}
@@ -143,7 +198,7 @@ export function TenderingStage({ disabled, isCurrent, onAdvance, ...props }) {
     <div className="space-y-5">
       <SectionHeader icon={Award} title="Under Tendering / Award of Contract" subtitle="Tender schedule, award of contract and the awarded cost" />
       <Alert type={s.status.type ?? 'info'}>{s.status.text}</Alert>
-      <SubStageTable rows={rows} value={table.value} onChange={table.setValue} disabled={disabled} />
+      <StageDateTable rows={rows} table={table} disabled={disabled} onRevised={s.succeed} />
       <StageFooter
         disabled={disabled}
         isCurrent={isCurrent}

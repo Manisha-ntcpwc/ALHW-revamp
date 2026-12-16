@@ -99,8 +99,9 @@ async function dropRoleEnum(sequelize) {
   }
 }
 
-// Sub-stage dates are no longer revised: drop the revision history table
+// Left over from an earlier way of revising sub-stage dates: its history table
 // (old and new name) and the revised date columns of tbl_project_substage.
+// Revisions are now kept in tbl_project_date_revision.
 // Users sign in with their email, so tbl_user.login_id is dropped too, and
 // projects no longer record the number of tender calls.
 const REMOVED_TABLES = ['tbl_project_substage_revision', 'project_substage_revisions']
