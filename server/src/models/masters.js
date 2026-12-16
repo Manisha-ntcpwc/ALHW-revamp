@@ -40,10 +40,23 @@ const MmtIsland = defineMaster('MmtIsland', 'mmt_island', 'island', {
 })
 const MmtOutcomeType = defineMaster('MmtOutcomeType', 'mmt_outcome_type', 'outcome_type')
 const MmtOutcomeUnit = defineMaster('MmtOutcomeUnit', 'mmt_outcome_unit', 'outcome_unit')
+const MmtCriticality = defineMaster('MmtCriticality', 'mmt_criticality', 'criticality')
+const MmtQuarter = defineMaster('MmtQuarter', 'mmt_quarter', 'quarter')
+// Mr., Mrs. ... of a user
+const MmtTitle = defineMaster('MmtTitle', 'mmt_title', 'title')
+
+// Rows of the sub-stage date tables. The code and the API name a sub-stage by
+// its key, which must not change; tbl_project_substage stores the id.
+const MmtProjectSubstage = defineMaster('MmtProjectSubstage', 'mmt_project_substage', 'substage', {
+  key: { type: DataTypes.STRING(30), allowNull: false, unique: true, field: 'substage_key' },
+  // The stage whose screen shows it
+  stageId: { type: DataTypes.INTEGER, allowNull: false },
+  // Label of its "not applicable" tick box; empty when it always applies
+  notApplicableLabel: { type: DataTypes.STRING(100), allowNull: true },
+})
 
 // Lookup tables of the master table spec, laid out as it gives them. The app
-// still stores the stage and role as text on the project and user rows; these
-// hold the agreed lists and their ids.
+// still stores the stage and role as text on the project and user rows.
 const lookupOptions = (tableName) => ({
   tableName,
   underscored: true,
@@ -57,6 +70,13 @@ const MmtProjectStage = sequelize.define(
   {
     id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true, field: 'stage_id' },
     name: { type: DataTypes.STRING(100), allowNull: false, field: 'stage_name' },
+    // Which screen and rules the stage has in the code; must not change
+    key: { type: DataTypes.STRING(30), allowNull: true, field: 'stage_key' },
+    // The value tbl_project.stage holds; empty when no project is stored in it
+    projectStage: { type: DataTypes.STRING(40), allowNull: true },
+    // Heading and hint of its card in the project form
+    stepLabel: { type: DataTypes.STRING(100), allowNull: true },
+    stepHint: { type: DataTypes.STRING(150), allowNull: true },
     status: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
     createdBy: { type: DataTypes.INTEGER, allowNull: true },
     updatedBy: { type: DataTypes.INTEGER, allowNull: true },
@@ -77,7 +97,7 @@ const MmtUserRole = sequelize.define(
   lookupOptions('mmt_user_role')
 )
 
-// Response key → model, as GET /api/masters returns them
+// Response key → model: the plain name lists of GET /api/masters
 const MASTERS = {
   fundingCategories: MmtFundingCategory,
   plans: MmtPlan,
@@ -87,6 +107,9 @@ const MASTERS = {
   islands: MmtIsland,
   outcomeTypes: MmtOutcomeType,
   outcomeUnits: MmtOutcomeUnit,
+  criticalities: MmtCriticality,
+  quarters: MmtQuarter,
+  titles: MmtTitle,
 }
 
 module.exports = {
@@ -99,6 +122,10 @@ module.exports = {
   MmtIsland,
   MmtOutcomeType,
   MmtOutcomeUnit,
+  MmtCriticality,
+  MmtQuarter,
+  MmtTitle,
+  MmtProjectSubstage,
   MmtProjectStage,
   MmtUserRole,
 }

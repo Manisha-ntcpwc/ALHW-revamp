@@ -11,7 +11,8 @@ import DetailsStage from '../components/project/DetailsStage'
 import ImplementationStage from '../components/project/ImplementationStage'
 import { CompletionStage, PlanningStage, TenderingStage } from '../components/project/DateStages'
 import { ProjectFilesContext } from '../components/project/projectFiles'
-import { currentStageKey } from '../lib/projectWorkflow'
+import { currentStageKey, projectStageOf } from '../lib/projectWorkflow'
+import { useMasters } from '../stores/useMasterStore'
 import { projectStatus } from '../lib/projectStatus'
 
 // Saves a blob as a download under the given name
@@ -25,7 +26,8 @@ function saveBlob(blob, name) {
 }
 
 function Workbench({ project, initialRecords, requests, user, onSaved, onRequestsChanged }) {
-  const currentKey = currentStageKey(project)
+  const { stages } = useMasters()
+  const currentKey = currentStageKey(project, stages)
   const [activeKey, setActiveKey] = useState(currentKey)
   const [records, setRecords] = useState(initialRecords)
   // Merges changes into the records: an object, or a function of the current records
@@ -59,11 +61,11 @@ function Workbench({ project, initialRecords, requests, user, onSaved, onRequest
 
   const saveProject = async (changes) => onSaved(await updateProject(project.id, changes))
 
-  // Moves the project to the next stage and opens it
-  const advance = async (stage, extra = {}) => {
-    const saved = await updateProject(project.id, { stage, ...extra })
+  // Moves the project to the stage with this key and opens it
+  const advance = async (stageKey, extra = {}) => {
+    const saved = await updateProject(project.id, { stage: projectStageOf(stages, stageKey), ...extra })
     onSaved(saved)
-    setActiveKey(currentStageKey(saved))
+    setActiveKey(currentStageKey(saved, stages))
   }
 
   const { label, tone } = projectStatus(project)
@@ -95,6 +97,7 @@ function Workbench({ project, initialRecords, requests, user, onSaved, onRequest
 export default function ProjectEditPage() {
   const { id } = useParams()
   const user = useAuthStore((s) => s.user)
+  const masters = useMasters()
   const upsertProject = useProjectStore((s) => s.upsertProject)
 
   // Bumped to load again after a drop request is raised or decided
@@ -125,7 +128,7 @@ export default function ProjectEditPage() {
 
   const current = loaded.id === id ? loaded : null
   const project = current?.project
-  const error = current?.error
+  const error = current?.error || (masters.error && `Could not load the choice lists: ${masters.error}`)
 
   if (error) {
     return (
@@ -143,7 +146,8 @@ export default function ProjectEditPage() {
     )
   }
 
-  if (!project) {
+  // The stages and sub-stages come from the master lists
+  if (!project || !masters.ready) {
     return (
       <p className="flex items-center justify-center gap-2 py-16 text-sm text-ink-dim">
         <Loader2 size={16} className="animate-spin" aria-hidden="true" /> Loading project…

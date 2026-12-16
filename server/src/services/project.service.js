@@ -35,4 +35,16 @@ function toResponse(project) {
   return { ...rest, pendingDropRequest: dropRequests[0] ?? null }
 }
 
-module.exports = { userSummary, pendingRequest, findProject, findEditableProject, toResponse }
+// What a file needs loaded for fileToResponse
+const fileIncludes = [
+  { association: 'user', attributes: ['id', 'userName'] },
+  { association: 'master', attributes: ['key'] },
+]
+
+// A file as the API gives it: its sub-stage by key, not by id
+function fileToResponse(file) {
+  const { master, substageId, ...rest } = file.get({ plain: true })
+  return { ...rest, substage: master?.key ?? null }
+}
+
+module.exports = { fileIncludes, fileToResponse, userSummary, pendingRequest, findProject, findEditableProject, toResponse }

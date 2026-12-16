@@ -1,5 +1,6 @@
 const { User } = require('../models')
 const { revokeUserSessions } = require('../services/session.service')
+const { checkMasterValues } = require('../services/master.service')
 const { checkPassword } = require('../utils/passwordPolicy')
 const { badRequest } = require('../utils/httpError')
 const { pick, requireString, checkPhone } = require('../utils/validate')
@@ -16,6 +17,7 @@ exports.updateProfile = async (req, res) => {
   const changes = pick(req.body, SELF_EDITABLE)
   if (changes.userName !== undefined) requireString(changes.userName, 'Name')
   checkPhone(changes.phone)
+  if (changes.title !== req.user.title) await checkMasterValues([[changes.title, 'titles', 'Title']])
 
   await req.user.update(changes)
   res.json(req.user.toPublic())

@@ -3,22 +3,22 @@
 // Values a project has not been given yet (reference number, expected dates,
 // awarded / closure cost) show as "—".
 
+import { currentStageKey } from './projectWorkflow'
+
 const DAY_MS = 24 * 60 * 60 * 1000
 
-export const STAGE_TABS = [
-  { key: 'planning', label: 'Project Planning', stage: 'Under Detailed Study' },
-  { key: 'tendering', label: 'Under Tendering', stage: 'Under Tendering' },
-  { key: 'implementation', label: 'Under Implementation', stage: 'Under Implementation' },
-  { key: 'completed', label: 'Completed', stage: 'Project Completed' },
-  { key: 'dropped', label: 'Dropped', stage: null },
+// One tab per stage a project can be in, then the dropped projects
+export const stageTabs = (stages) => [
+  ...stages.filter((s) => s.projectStage).map((s) => ({ key: s.key, label: s.name })),
+  { key: 'dropped', label: 'Dropped' },
 ]
 
-export const tabForKey = (key) => STAGE_TABS.find((t) => t.key === key) ?? STAGE_TABS[0]
+export const tabForKey = (tabs, key) => tabs.find((t) => t.key === key) ?? tabs[0]
 
 // Which tab a project belongs to: dropped projects leave their stage tab
-export function tabKeyOf(project) {
+export function tabKeyOf(project, stages) {
   if (project.status === 'Dropped') return 'dropped'
-  return STAGE_TABS.find((t) => t.stage === project.stage)?.key ?? 'planning'
+  return currentStageKey(project, stages)
 }
 
 const num = (v) => (v === null || v === undefined || v === '' ? null : Number(v))
@@ -42,18 +42,18 @@ export function scheduleStatus(project, today = new Date()) {
  * (so search, sort and export work on them). dropDecisions maps a project id
  * to its approved drop request.
  */
-export function toListRow(project, dropDecisions = {}) {
+export function toListRow(project, stages, dropDecisions = {}) {
   const schedule = scheduleStatus(project)
   const drop = dropDecisions[project.id]
   const cost = num(project.cost)
   return {
     ...project,
-    tabKey: tabKeyOf(project),
+    tabKey: tabKeyOf(project, stages),
     referenceNumber: project.referenceNumber ?? null,
     // The project cost is the estimate; before an awarded cost is entered,
     // projects already in implementation show it as the awarded value
     estimatedCost: cost,
-    awardedCost: num(project.awardedCost) ?? (['Under Implementation', 'Project Completed'].includes(project.stage) ? cost : null),
+    awardedCost: num(project.awardedCost) ?? (['implementation', 'completion'].includes(currentStageKey(project, stages)) ? cost : null),
     closureCost: num(project.closureCost),
     division: project.division ?? null,
     plan: project.plan ?? null,

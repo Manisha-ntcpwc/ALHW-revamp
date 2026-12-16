@@ -47,8 +47,8 @@ const ProjectSubstage = sequelize.define(
   {
     id: id(),
     projectId: projectId(),
-    // prefeasibility | dpr | tendering | award
-    substage: { type: DataTypes.STRING(30), allowNull: false },
+    // Row of mmt_project_substage
+    substageId: { type: DataTypes.INTEGER, allowNull: false },
     plannedStart: date(),
     plannedEnd: date(),
     actualStart: date(),
@@ -57,7 +57,7 @@ const ProjectSubstage = sequelize.define(
     createdBy: userRef(),
     updatedBy: userRef(),
   },
-  options('tbl_project_substage', [{ name: 'tbl_project_substage_project_substage', unique: true, fields: ['project_id', 'substage'] }])
+  options('tbl_project_substage', [{ name: 'tbl_project_substage_project_substage_id', unique: true, fields: ['project_id', 'substage_id'] }])
 )
 
 // Milestone & Delay: activities of the work and their progress
@@ -118,8 +118,8 @@ const ProjectFile = sequelize.define(
     projectId: projectId(),
     // document | image | substage | completion_certificate
     category: { type: DataTypes.STRING(30), allowNull: false },
-    // The sub-stage row a substage file belongs to
-    substage: { type: DataTypes.STRING(30), allowNull: true },
+    // The sub-stage a substage file belongs to: row of mmt_project_substage
+    substageId: { type: DataTypes.INTEGER, allowNull: true },
     // Document Name, for documents
     title: { type: DataTypes.STRING(200), allowNull: true },
     originalName: { type: DataTypes.STRING(255), allowNull: false },

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Building2, ChevronLeft, ChevronRight, History, Landmark, MapPin, Pencil, Save } from 'lucide-react'
 import { Alert } from '../ui'
-import { formatCrore, CRITICALITY_LEVELS } from '../../lib/projectStatus'
+import { formatCrore } from '../../lib/projectStatus'
 import { formatDateTime } from '../../lib/format'
 import { reviseProjectCost } from '../../api/projects'
 import { useMasters, withCurrent } from '../../stores/useMasterStore'
@@ -243,7 +243,7 @@ export default function DetailsStage({ project, records, updateRecords, saveProj
               )}
             </WbField>
             <WbField label="Criticality" required>
-              {(id) => <SelectInput id={id} value={form.criticality} onChange={set('criticality')} options={CRITICALITY_LEVELS} disabled={disabled} />}
+              {(id) => <SelectInput id={id} value={form.criticality} onChange={set('criticality')} options={withCurrent(masters.criticalities, form.criticality)} disabled={disabled} />}
             </WbField>
             <WbField label="Remarks">
               {(id) => <input id={id} value={form.remarks} onChange={onInput('remarks')} maxLength={1000} disabled={disabled} className={wbInput} />}

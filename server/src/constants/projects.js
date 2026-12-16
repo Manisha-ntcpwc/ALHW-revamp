@@ -1,11 +1,13 @@
-const PROJECT_STAGES = Object.freeze([
-  'Under Detailed Study',
-  'Under Tendering',
-  'Under Implementation',
-  'Project Completed',
-])
+// Only values the code itself acts on. Lists people choose from (stages,
+// sub-stages, criticality, quarters, roles, titles ...) are in the master
+// tables: see models/masters.js and db/lookups.js.
 
-const CRITICALITY_LEVELS = Object.freeze(['High Critical', 'Medium Critical', 'Low Critical', 'Not Available', 'Project Completed'])
+// Keys of the workflow stages that have rules of their own. The names and the
+// value stored on a project come from mmt_project_stage.
+const STAGE_KEYS = Object.freeze({
+  IMPLEMENTATION: 'implementation',
+  COMPLETION: 'completion',
+})
 
 const PROJECT_STATUS = Object.freeze({
   ACTIVE: 'Active',
@@ -18,16 +20,6 @@ const DROP_REQUEST_STATUS = Object.freeze({
   REJECTED: 'Rejected',
 })
 
-// Rows of the sub-stage date tables, with their labels
-const SUBSTAGES = Object.freeze({
-  prefeasibility: 'Pre-feasibility Survey',
-  dpr: 'DPR Preparation',
-  tendering: 'Under Tendering',
-  award: 'Award of Contract',
-})
-
-const QUARTERS = Object.freeze(['Q1', 'Q2', 'Q3', 'Q4'])
-
 // What may be uploaded, per kind of file
 const FILE_CATEGORIES = Object.freeze({
   document: 'Project document',
@@ -37,11 +29,8 @@ const FILE_CATEGORIES = Object.freeze({
 })
 
 module.exports = {
-  PROJECT_STAGES,
-  CRITICALITY_LEVELS,
+  STAGE_KEYS,
   PROJECT_STATUS,
   DROP_REQUEST_STATUS,
-  SUBSTAGES,
-  QUARTERS,
   FILE_CATEGORIES,
 }

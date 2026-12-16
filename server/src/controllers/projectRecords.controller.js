@@ -8,7 +8,6 @@ const {
   ProjectOutcome,
   ProjectFile,
 } = require('../models')
-const { SUBSTAGES, QUARTERS } = require('../constants/projects')
 const { badRequest, conflict, notFound } = require('../utils/httpError')
 const {
   parseId,
@@ -21,17 +20,22 @@ const {
   checkOrder,
   notFuture,
 } = require('../utils/validate')
-const { findProject, findEditableProject, toResponse } = require('../services/project.service')
-const { checkMasterValues } = require('../services/master.service')
+const { findProject, findEditableProject, toResponse, fileIncludes, fileToResponse } = require('../services/project.service')
+const { checkMasterValues, activeSubstages } = require('../services/master.service')
 
 const byUser = { association: 'user', attributes: ['id', 'userName'] }
 
 // ── Everything the workbench shows besides the project itself ─
 
 async function loadSubstages(projectId) {
-  const rows = await ProjectSubstage.findAll({ where: { projectId } })
+  const rows = await ProjectSubstage.findAll({ where: { projectId }, include: [{ association: 'master', attributes: ['key'] }] })
   // Keyed by sub-stage, as the date tables read them
-  return Object.fromEntries(rows.map((row) => [row.substage, row.get({ plain: true })]))
+  return Object.fromEntries(
+    rows.map((row) => {
+      const { master, ...values } = row.get({ plain: true })
+      return [master.key, values]
+    })
+  )
 }
 
 const loadCostRevisions = (projectId) =>
@@ -46,9 +50,9 @@ exports.getRecords = async (req, res) => {
     ProjectActivity.findAll({ where, order: [['id', 'ASC']] }),
     ProjectExpenditure.findAll({ where, order: [['financialYear', 'ASC'], ['quarter', 'ASC']] }),
     ProjectOutcome.findAll({ where, order: [['id', 'ASC']] }),
-    ProjectFile.findAll({ where, include: [byUser], order: [['id', 'ASC']] }),
+    ProjectFile.findAll({ where, include: fileIncludes, order: [['id', 'ASC']] }),
   ])
-  res.json({ substages, costRevisions, activities, expenditures, outcomes, files })
+  res.json({ substages, costRevisions, activities, expenditures, outcomes, files: files.map(fileToResponse) })
 }
 
 // ── Cost revision ─────────────────────────────────────────────
@@ -76,8 +80,9 @@ exports.reviseCost = async (req, res) => {
 
 // ── Sub-stage dates (Prefeasibility / DPR, Tendering / Award) ─
 
-function cleanSubstage(key, input = {}) {
-  const label = SUBSTAGES[key]
+// master: the sub-stage's row of mmt_project_substage
+function cleanSubstage(master, input) {
+  const label = master.name
   const row = {
     plannedStart: optionalDate(input.plannedStart, `${label}: planned start date`),
     plannedEnd: optionalDate(input.plannedEnd, `${label}: planned end date`),
@@ -85,7 +90,7 @@ function cleanSubstage(key, input = {}) {
     actualEnd: notFuture(optionalDate(input.actualEnd, `${label}: actual end date`), `${label}: actual end date`),
     notApplicable: input.notApplicable === undefined ? undefined : Boolean(input.notApplicable),
   }
-  if (row.notApplicable && key !== 'dpr') throw badRequest(`${label} cannot be marked not applicable`)
+  if (row.notApplicable && !master.notApplicableLabel) throw badRequest(`${label} cannot be marked not applicable`)
   checkOrder(row.plannedStart, row.plannedEnd, `${label}: the planned end date cannot be before the start date`)
   checkOrder(row.actualStart, row.actualEnd, `${label}: the actual end date cannot be before the start date`)
   if (row.actualEnd && !row.actualStart) throw badRequest(`${label}: enter the actual start date with the end date`)
@@ -98,19 +103,21 @@ exports.saveSubstages = async (req, res) => {
   const input = req.body?.substages
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw badRequest('substages must be an object')
 
+  const masters = new Map((await activeSubstages()).map((m) => [m.key, m]))
   const cleaned = Object.entries(input).map(([key, value]) => {
-    if (!SUBSTAGES[key]) throw badRequest(`Unknown sub-stage: ${key}`)
-    return [key, cleanSubstage(key, value)]
+    const master = masters.get(key)
+    if (!master) throw badRequest(`Unknown sub-stage: ${key}`)
+    return [master.id, cleanSubstage(master, value ?? {})]
   })
 
   await sequelize.transaction(async (transaction) => {
-    for (const [substage, values] of cleaned) {
-      const existing = await ProjectSubstage.findOne({ where: { projectId: project.id, substage }, transaction })
+    for (const [substageId, values] of cleaned) {
+      const existing = await ProjectSubstage.findOne({ where: { projectId: project.id, substageId }, transaction })
       if (existing) {
         await existing.update({ ...values, updatedBy: req.user.id }, { transaction })
       } else {
         await ProjectSubstage.create(
-          { projectId: project.id, substage, ...values, createdBy: req.user.id, updatedBy: req.user.id },
+          { projectId: project.id, substageId, ...values, createdBy: req.user.id, updatedBy: req.user.id },
           { transaction }
         )
       }
@@ -147,7 +154,6 @@ function cleanExpenditure(body = {}) {
   const match = FINANCIAL_YEAR.exec(financialYear)
   if (!match || (Number(match[1]) + 1) % 100 !== Number(match[2])) throw badRequest('Financial Year must look like 2026-27')
   const quarter = requireString(body.quarter, 'Quarter')
-  if (!QUARTERS.includes(quarter)) throw badRequest('Quarter must be Q1, Q2, Q3 or Q4')
   return { amount, financialYear, quarter }
 }
 
@@ -161,8 +167,9 @@ function cleanOutcome(body = {}) {
   }
 }
 
-// One expenditure entry per financial year and quarter
-async function checkExpenditureUnique(projectId, row, exceptId) {
+// The quarter is in its master table, and has one entry per financial year
+async function checkExpenditure(projectId, row, exceptId) {
+  await checkMasterValues([[row.quarter, 'quarters', 'Quarter']])
   const clash = await ProjectExpenditure.findOne({
     where: { projectId, financialYear: row.financialYear, quarter: row.quarter },
   })
@@ -180,7 +187,7 @@ const checkOutcomeMasters = (projectId, row) =>
 
 const LISTS = {
   activities: { Model: ProjectActivity, clean: cleanActivity, label: 'Activity' },
-  expenditures: { Model: ProjectExpenditure, clean: cleanExpenditure, label: 'Expenditure', check: checkExpenditureUnique },
+  expenditures: { Model: ProjectExpenditure, clean: cleanExpenditure, label: 'Expenditure', check: checkExpenditure },
   outcomes: { Model: ProjectOutcome, clean: cleanOutcome, label: 'Outcome', check: checkOutcomeMasters },
 }
 

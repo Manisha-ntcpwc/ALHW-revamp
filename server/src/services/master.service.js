@@ -1,4 +1,4 @@
-const { MASTERS } = require('../models')
+const { MASTERS, MmtProjectStage, MmtProjectSubstage, MmtUserRole } = require('../models')
 const { badRequest } = require('../utils/httpError')
 
 // Checks that each given value is an in-use row of its master table.
@@ -11,4 +11,23 @@ async function checkMasterValues(checks) {
   }
 }
 
-module.exports = { checkMasterValues }
+// The workflow stages, in order
+const activeStages = () => MmtProjectStage.findAll({ where: { status: true }, order: [['id', 'ASC']] })
+
+// The stage whose value a project stores, e.g. "Under Tendering"; null when unknown
+const findStageByValue = (projectStage) => MmtProjectStage.findOne({ where: { projectStage, status: true } })
+
+// The sub-stages with their stage, in order
+const activeSubstages = () =>
+  MmtProjectSubstage.findAll({
+    where: { status: true },
+    include: [{ association: 'stage', attributes: ['key'] }],
+    order: [['stageId', 'ASC'], ['sortOrder', 'ASC'], ['id', 'ASC']],
+  })
+
+async function activeRoleNames() {
+  const rows = await MmtUserRole.findAll({ where: { status: true }, attributes: ['name'], order: [['id', 'ASC']] })
+  return rows.map((r) => r.name)
+}
+
+module.exports = { checkMasterValues, activeStages, findStageByValue, activeSubstages, activeRoleNames }

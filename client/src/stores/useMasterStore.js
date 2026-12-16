@@ -11,6 +11,12 @@ const EMPTY = {
   islands: [],
   outcomeTypes: [],
   outcomeUnits: [],
+  criticalities: [],
+  quarters: [],
+  titles: [],
+  roles: [],
+  stages: [],
+  substages: [],
 }
 
 // Master lists, loaded once per tab and shared by every form and filter
@@ -29,15 +35,17 @@ export const useMasterStore = create((set, get) => ({
   },
 }))
 
-// The master lists; starts loading them on first use. Lists are empty until loaded.
+// The master lists; starts loading them on first use. Lists are empty until
+// loaded: wait for ready where an empty list would be wrong.
 export function useMasters() {
   const lists = useMasterStore((s) => s.lists)
   const error = useMasterStore((s) => s.error)
+  const ready = useMasterStore((s) => s.status === 'ready')
   const load = useMasterStore((s) => s.load)
   useEffect(() => {
     load()
   }, [load])
-  return { ...lists, error }
+  return { ...lists, error, ready }
 }
 
 // A choice list that still offers a stored value no longer in the master

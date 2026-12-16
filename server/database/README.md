@@ -9,7 +9,7 @@ The application does the same on startup: `src/db/upgrade.js` renames old tables
 Tables follow the Sagarmanthan Portal's naming:
 
 - **`tbl_`** transaction tables, singular: `tbl_user`, `tbl_user_session`, `tbl_password_reset_token`, `tbl_project`, `tbl_project_drop_request`, `tbl_project_cost_revision`, `tbl_project_substage`, `tbl_project_activity`, `tbl_project_expenditure`, `tbl_project_outcome`, `tbl_project_file`.
-- **`mmt_`** master tables, the choices of the project form: `mmt_funding_category`, `mmt_plan`, `mmt_division`, `mmt_department`, `mmt_island_group`, `mmt_island`, `mmt_outcome_type`, `mmt_outcome_unit`, plus the lookup lists `mmt_project_stage` and `mmt_user_role`. Each has `<key>_id`, `<key>_name`, `sort_order` and `status` (1 = in use). Add a row to offer a new choice; set `status = 0` to retire one. Projects store the chosen name.
+- **`mmt_`** master tables, the choices of the project form: `mmt_funding_category`, `mmt_plan`, `mmt_division`, `mmt_department`, `mmt_island_group`, `mmt_island`, `mmt_outcome_type`, `mmt_outcome_unit`, `mmt_criticality`, `mmt_quarter`, `mmt_title`, `mmt_project_substage`, plus the lookup lists `mmt_project_stage` and `mmt_user_role`. Each has `<key>_id`, `<key>_name`, `sort_order` and `status` (1 = in use). Add a row to offer a new choice; set `status = 0` to retire one. Projects store the chosen name.
 
 ## SQL Server (`sqlserver/`)
 
@@ -24,9 +24,10 @@ Run them in this order:
 | `04_master_tables.sql` | Creates the `mmt_` master tables and fills each empty one with the old portal's choices. |
 | `05_project_records.sql` | Adds the Project Details, tendering and completion columns to `tbl_project` (reference number, brief, scope, funding, plan, division, department, island, latitude/longitude, expected dates, awarded cost, actual completion date, closure cost). Drops the old sub-stage revision table and revised date columns, if present. Creates `tbl_project_cost_revision`, `tbl_project_substage` (planned and actual dates), `tbl_project_activity`, `tbl_project_expenditure`, `tbl_project_outcome` and `tbl_project_file`. |
 | `06_spec_columns.sql` | Adds what the master table spec has and the database lacked: `created_by`/`updated_by` and codes (`department_code`, `division_code`, `group_code`, `island_code`) on the master tables, `password_status` and `password_last_reset_by` on `tbl_user`, `stage_updated_date` and `created_by` on `tbl_project`, `status`, `updated_by` and `updated_at` on `tbl_project_file`, `created_by` on `tbl_project_substage` and `tbl_project_expenditure`. Creates and fills `mmt_project_stage` (stages 0–4) and `mmt_user_role`. |
+| `07_lists_from_database.sql` | Moves lists that used to be in the code into the database: creates and fills `mmt_criticality`, `mmt_quarter`, `mmt_title` and `mmt_project_substage`, adds `stage_key`, `project_stage`, `step_label` and `step_hint` to `mmt_project_stage`, and replaces the text column `substage` of `tbl_project_substage` and `tbl_project_file` with `substage_id`. Back up first: it drops a column. |
 
 ```bash
-for f in 00_rename_tables 01_users 02_auth_and_projects 03_seed_projects 04_master_tables 05_project_records 06_spec_columns; do
+for f in 00_rename_tables 01_users 02_auth_and_projects 03_seed_projects 04_master_tables 05_project_records 06_spec_columns 07_lists_from_database; do
   sqlcmd -S <host>,1433 -U <user> -d <database> -C -b -i database/sqlserver/$f.sql || break
 done
 ```
@@ -35,7 +36,8 @@ You can also open the scripts in SSMS or Azure Data Studio and run them there.
 
 - You can run each script more than once. Each step checks first, and each script runs in a transaction, so a failure changes nothing.
 - They create the same tables the application creates. Index names match the ones Sequelize uses, so the server doesn't add duplicate indexes when it starts.
-- Allowed values (roles, stages, statuses, progress 0–100) are checked by the application, not by the database.
+- Allowed values (roles, stages, statuses, progress 0–100) are checked by the application, not by the database. Roles, stages, sub-stages, criticality, quarters and titles are checked against their master tables.
+- `stage_key`, `substage_key` and the three role names are used by the application's rules: do not change them. `project_stage` is the value saved on projects: change it only together with `tbl_project.stage`.
 
 Uploaded files (documents, site images, certificates) are not stored in the database. The API keeps them on disk under `UPLOAD_DIR` (default `server/uploads`, at most `UPLOAD_MAX_MB` per file, default 10). Back that folder up with the database. In Docker it is the `uploads` volume.
 

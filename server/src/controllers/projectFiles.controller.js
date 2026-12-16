@@ -1,11 +1,10 @@
 const { ProjectFile } = require('../models')
-const { FILE_CATEGORIES, SUBSTAGES } = require('../constants/projects')
+const { FILE_CATEGORIES } = require('../constants/projects')
 const { badRequest, notFound } = require('../utils/httpError')
 const { parseId, optionalText } = require('../utils/validate')
-const { findProject, findEditableProject } = require('../services/project.service')
+const { findProject, findEditableProject, fileIncludes, fileToResponse } = require('../services/project.service')
+const { activeSubstages } = require('../services/master.service')
 const { UPLOAD_DIR, checkUpload, saveFile, removeFile } = require('../services/fileStore.service')
-
-const withUser = { include: [{ association: 'user', attributes: ['id', 'userName'] }] }
 
 // The original file name, sent URI-encoded in X-File-Name
 function originalNameOf(req) {
@@ -27,7 +26,8 @@ exports.uploadFile = async (req, res) => {
   const project = await findEditableProject(req.params.id)
   const { category, substage } = req.query
   if (!FILE_CATEGORIES[category]) throw badRequest('Unknown file category')
-  if (category === 'substage' && !SUBSTAGES[substage]) throw badRequest('Unknown sub-stage')
+  const master = category === 'substage' ? (await activeSubstages()).find((s) => s.key === substage) : null
+  if (category === 'substage' && !master) throw badRequest('Unknown sub-stage')
   const title = category === 'document' ? optionalText(req.query.title ?? '', 'Document Name', 200) : null
   if (category === 'document' && !title) throw badRequest('Document Name is required')
 
@@ -39,7 +39,7 @@ exports.uploadFile = async (req, res) => {
     const file = await ProjectFile.create({
       projectId: project.id,
       category,
-      substage: category === 'substage' ? substage : null,
+      substageId: master?.id ?? null,
       title,
       originalName,
       storedName,
@@ -47,7 +47,7 @@ exports.uploadFile = async (req, res) => {
       sizeBytes: req.body.length,
       uploadedBy: req.user.id,
     })
-    res.status(201).json(await ProjectFile.findByPk(file.id, withUser))
+    res.status(201).json(fileToResponse(await ProjectFile.findByPk(file.id, { include: fileIncludes })))
   } catch (err) {
     await removeFile(storedName)
     throw err

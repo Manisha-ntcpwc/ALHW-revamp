@@ -2,13 +2,12 @@ import { useState } from 'react'
 import { UserCircle2 } from 'lucide-react'
 import { updateProfile, changePassword } from '../api/profile'
 import { useAuthStore } from '../stores/useAuthStore'
+import { useMasters, withCurrent } from '../stores/useMasterStore'
 import PasswordRules from '../components/PasswordRules'
 import { Alert, Button, Card, Field, PageTitle, PasswordInput, StatusBadge } from '../components/ui'
 import { inputCls } from '../components/styles'
 import { formatDateTime } from '../lib/format'
 import { meetsPasswordPolicy } from '../lib/passwordPolicy'
-
-const TITLES = ['', 'Mr.', 'Mrs.', 'Ms.', 'Dr.', 'Er.']
 
 function ReadOnly({ label, children }) {
   return (
@@ -20,6 +19,7 @@ function ReadOnly({ label, children }) {
 }
 
 function DetailsForm({ user }) {
+  const { titles } = useMasters()
   const setUser = useAuthStore((s) => s.setUser)
   const [form, setForm] = useState({
     title: user.title ?? '',
@@ -63,7 +63,7 @@ function DetailsForm({ user }) {
           <Field label="Title">
             {(id) => (
               <select id={id} value={form.title} onChange={set('title')} className={inputCls}>
-                {TITLES.map((t) => (
+                {['', ...withCurrent(titles, form.title)].map((t) => (
                   <option key={t} value={t}>
                     {t || '—'}
                   </option>

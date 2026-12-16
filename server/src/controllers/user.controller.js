@@ -1,15 +1,22 @@
 const crypto = require('crypto')
 const { User } = require('../models')
-const { ALL_ROLES, ROLES } = require('../constants/roles')
+const { ROLES } = require('../constants/roles')
 const { issuePasswordReset } = require('../services/passwordReset.service')
 const { revokeUserSessions } = require('../services/session.service')
+const { checkMasterValues, activeRoleNames } = require('../services/master.service')
 const { badRequest, conflict, notFound } = require('../utils/httpError')
 const { pick, requireString, parseId, checkPhone } = require('../utils/validate')
 
 const EDITABLE = ['title', 'userName', 'designation', 'email', 'phone', 'role']
 
-function checkRole(role) {
-  if (role !== undefined && !ALL_ROLES.includes(role)) throw badRequest(`Role must be one of: ${ALL_ROLES.join(', ')}`)
+// Checks a new role and title against their master tables. user: the row being
+// changed, which may keep a value that has since been switched off.
+async function checkChoices({ role, title }, user) {
+  if (role !== undefined && role !== user?.role) {
+    const roles = await activeRoleNames()
+    if (!roles.includes(role)) throw badRequest(`Role must be one of: ${roles.join(', ')}`)
+  }
+  if (title !== user?.title) await checkMasterValues([[title, 'titles', 'Title']])
 }
 
 async function ensureEmailFree(email, exceptId) {
@@ -43,7 +50,7 @@ exports.createUser = async (req, res) => {
   requireString(data.userName, 'Name')
   requireString(data.email, 'Email')
   requireString(data.role, 'Role')
-  checkRole(data.role)
+  await checkChoices(data)
   checkPhone(data.phone)
   await ensureEmailFree(data.email)
 
@@ -78,7 +85,7 @@ exports.updateUser = async (req, res) => {
     requireString(changes.email, 'Email')
     await ensureEmailFree(changes.email, user.id)
   }
-  checkRole(changes.role)
+  await checkChoices(changes, user)
   checkPhone(changes.phone)
   guardSelf(req, user, changes)
 
