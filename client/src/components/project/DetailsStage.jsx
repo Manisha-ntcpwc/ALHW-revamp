@@ -135,7 +135,7 @@ function CostRevisionModals({ mode, cost, revisions, onRevise, onClose }) {
 
 // The Project Details form. Without a project it is the form for a new one:
 // each section is checked before the next opens, and the last one submits.
-export default function DetailsStage({ project, records, updateRecords, saveProject, onSaved, disabled, footer }) {
+export default function DetailsStage({ project, records, updateRecords, saveProject, onSaved, disabled }) {
   const isNew = !project
   const [form, setForm] = useState(() => toForm(project ?? {}))
   const [section, setSection] = useState('general')
@@ -392,8 +392,6 @@ export default function DetailsStage({ project, records, updateRecords, saveProj
           </WbButton>
         )}
       </SubmitBar>
-
-      {footer}
 
       {costModal && (
         <CostRevisionModals mode={costModal} cost={form.cost} revisions={records.costRevisions ?? []} onRevise={revise} onClose={() => setCostModal(null)} />

@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ArrowLeft, Loader2 } from 'lucide-react'
-import { deleteProjectFile, downloadProjectFile, getProject, getProjectRecords, listDropRequests, updateProject, uploadProjectFile } from '../api/projects'
-import { useAuthStore } from '../stores/useAuthStore'
+import { deleteProjectFile, downloadProjectFile, getProject, getProjectRecords, updateProject, uploadProjectFile } from '../api/projects'
 import { useProjectStore } from '../stores/useProjectStore'
 import { Alert, PageTitle, StatusBadge } from '../components/ui'
-import DropRequestPanel from '../components/DropRequestPanel'
 import StageWorkbench from '../components/project/StageWorkbench'
 import DetailsStage from '../components/project/DetailsStage'
 import ImplementationStage from '../components/project/ImplementationStage'
@@ -16,7 +14,7 @@ import { useMasters } from '../stores/useMasterStore'
 import { saveBlob } from '../lib/download'
 import { projectStatus } from '../lib/projectStatus'
 
-function Workbench({ project, initialRecords, requests, user, onSaved, onRequestsChanged }) {
+function Workbench({ project, initialRecords, onSaved }) {
   const { stages } = useMasters()
   const currentKey = currentStageKey(project, stages)
   const [activeKey, setActiveKey] = useState(currentKey)
@@ -71,10 +69,7 @@ function Workbench({ project, initialRecords, requests, user, onSaved, onRequest
         </Alert>
       )}
       {activeKey === 'details' && (
-        <DetailsStage
-          {...common}
-          footer={<DropRequestPanel project={project} requests={requests} user={user} onChanged={onRequestsChanged} />}
-        />
+        <DetailsStage {...common} />
       )}
       {activeKey === 'planning' && <PlanningStage {...common} isCurrent={currentKey === 'planning'} />}
       {activeKey === 'tendering' && <TenderingStage {...common} isCurrent={currentKey === 'tendering'} />}
@@ -87,30 +82,25 @@ function Workbench({ project, initialRecords, requests, user, onSaved, onRequest
 
 export default function ProjectEditPage() {
   const { id } = useParams()
-  const user = useAuthStore((s) => s.user)
   const masters = useMasters()
   const upsertProject = useProjectStore((s) => s.upsertProject)
 
-  // Bumped to load again after a drop request is raised or decided
-  const [version, setVersion] = useState(0)
   // What was loaded, and for which project: a result for another id counts as still loading
-  const [loaded, setLoaded] = useState({ id: null, project: null, records: null, requests: [], error: '' })
+  const [loaded, setLoaded] = useState({ id: null, project: null, records: null, error: '' })
 
   useEffect(() => {
     let cancelled = false
-    Promise.all([getProject(id), getProjectRecords(id), listDropRequests({ projectId: id })])
-      .then(([project, records, requests]) => {
+    Promise.all([getProject(id), getProjectRecords(id)])
+      .then(([project, records]) => {
         if (cancelled) return
-        setLoaded({ id, project, records, requests, error: '' })
+        setLoaded({ id, project, records, error: '' })
         upsertProject(project)
       })
-      .catch((err) => !cancelled && setLoaded({ id, project: null, records: null, requests: [], error: err.message }))
+      .catch((err) => !cancelled && setLoaded({ id, project: null, records: null, error: err.message }))
     return () => {
       cancelled = true
     }
-  }, [id, version, upsertProject])
-
-  const reload = useCallback(() => setVersion((v) => v + 1), [])
+  }, [id, upsertProject])
 
   const handleSaved = (saved) => {
     setLoaded((prev) => ({ ...prev, project: saved }))
@@ -148,7 +138,7 @@ export default function ProjectEditPage() {
 
   return (
     <section className="p-3 sm:p-5 lg:p-6">
-      <Workbench key={project.id} project={project} initialRecords={current.records} requests={current.requests} user={user} onSaved={handleSaved} onRequestsChanged={reload} />
+      <Workbench key={project.id} project={project} initialRecords={current.records} onSaved={handleSaved} />
     </section>
   )
 }

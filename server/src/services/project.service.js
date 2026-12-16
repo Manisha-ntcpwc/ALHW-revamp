@@ -10,7 +10,8 @@ const pendingRequest = {
   as: 'dropRequests',
   where: { status: DROP_REQUEST_STATUS.PENDING },
   required: false,
-  attributes: ['id', 'status', 'createdAt', 'requestedBy'],
+  attributes: ['id', 'status', 'createdAt', 'requestedBy', 'reason'],
+  include: [{ ...userSummary, as: 'requester', attributes: ['id', 'userName'] }],
 }
 
 // A project with its pending drop request and last editor; 404 when missing

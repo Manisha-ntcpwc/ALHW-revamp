@@ -4,11 +4,11 @@ const records = require('../controllers/projectRecords.controller')
 const files = require('../controllers/projectFiles.controller')
 const { MAX_UPLOAD_BYTES } = require('../services/fileStore.service')
 const { requireRole } = require('../middleware/auth')
-const { ROLES } = require('../constants/roles')
+const { ROLES, DROP_DECIDER_ROLES } = require('../constants/roles')
 
 // Mounted behind requireAuth: every role can view and edit projects.
-// Only a Nodal Officer adds a project or raises a drop request; an
-// Admin (or the Super Admin) decides it.
+// Only a Nodal Officer adds a project or raises a drop request; the
+// DROP_DECIDER_ROLES decide it.
 const router = express.Router()
 
 router.get('/', projects.listProjects)
@@ -16,7 +16,7 @@ router.post('/', requireRole(ROLES.NODAL_OFFICER), projects.createProject)
 router.get('/drop-requests', projects.listDropRequests)
 router.post(
   '/drop-requests/:requestId/decision',
-  requireRole(ROLES.ADMIN, ROLES.SUPER_ADMIN),
+  requireRole(...DROP_DECIDER_ROLES),
   projects.decideDropRequest
 )
 router.get('/:id', projects.getProject)
