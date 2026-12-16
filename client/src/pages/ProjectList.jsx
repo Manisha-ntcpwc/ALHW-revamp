@@ -22,6 +22,9 @@ const TAB_ICONS = {
   dropped: Trash2,
 }
 
+// current_stage_id → tab
+const TAB_BY_STAGE_ID = { 1: 'planning', 2: 'tendering', 3: 'implementation', 4: 'completion' }
+
 // ── Cells ──────────────────────────────────────────────────────
 
 const dash = <span className="text-ink-faint">-</span>
@@ -394,11 +397,26 @@ export default function ProjectList() {
   }, [dropVersion])
 
   // Fields entered in the project form that the server does not store yet
+  // const allRows = useMemo(
+  //   () => projects.map((p) => toListRow(p, stages, dropDecisions)),
+  //   [projects, stages, dropDecisions]
+  // )
+
+
+    // The tab comes from current_stage_id; a project without one is listed nowhere
   const allRows = useMemo(
-    () => projects.map((p) => toListRow(p, stages, dropDecisions)),
+    () =>
+      projects.map((p) => {
+        const row = toListRow(p, stages, dropDecisions)
+        const tabKey = row.tabKey === 'dropped' ? 'dropped' : TAB_BY_STAGE_ID[p.currentStageId] ?? null
+        return { ...row, tabKey }
+      }),
     [projects, stages, dropDecisions]
   )
 
+
+
+  
   const counts = useMemo(() => {
     const c = {}
     for (const r of allRows) c[r.tabKey] = (c[r.tabKey] ?? 0) + 1

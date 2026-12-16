@@ -17,7 +17,7 @@ const SECTIONS = [
 
 // Required fields of the old portal's form, by section
 const REQUIRED = {
-  general: { name: 'Project Name', cost: 'Project Cost', referenceNumber: 'Project Reference Number', brief: 'Project Brief', scope: 'Project Scope' },
+  general: { name: 'Project Name', cost: 'Project Cost', referenceNumber: 'Project Reference Number', brief: 'Project Brief'},
   funding: { fundingCategory: 'Funding Agency Category', plan: 'Plan', division: 'Division', department: 'Department' },
   location: {
     islandGroup: 'Island Group',
@@ -37,7 +37,6 @@ const FIELDS = [
   'remarks',
   'referenceNumber',
   'brief',
-  'scope',
   'fundingCategory',
   'fundingAgency',
   'plan',
@@ -279,14 +278,7 @@ export default function DetailsStage({ project, records, updateRecords, saveProj
                 </>
               )}
             </WbField>
-            <WbField label={<>Project Scope</>} required className="md:col-span-2">
-              {(id) => (
-                <>
-                  <textarea id={id} rows={3} value={form.scope} onChange={onInput('scope')} maxLength={2000} disabled={disabled} className={wbInput} />
-                  {err('scope')}
-                </>
-              )}
-            </WbField>
+           
           </div>
         </div>
       )}

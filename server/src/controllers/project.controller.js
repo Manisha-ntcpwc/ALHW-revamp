@@ -14,6 +14,7 @@ const {
 } = require('../utils/validate')
 const { userSummary, pendingRequest, findProject, findEditableProject, createWithNextCode, toResponse } = require('../services/project.service')
 const { checkMasterValues, findStageByKey, findStageByValue } = require('../services/master.service')
+const { updateCurrentStage } = require('../services/currentStage.service') 
 
 // Optional text columns of the Project Details form, with their length limits
 const TEXT_FIELDS = {
@@ -21,7 +22,6 @@ const TEXT_FIELDS = {
   remarks: ['Remarks', 1000],
   referenceNumber: ['Project Reference Number', 100],
   brief: ['Project Brief', 2000],
-  scope: ['Project Scope', 2000],
   fundingCategory: ['Funding Agency Category', 100],
   fundingAgency: ['Funding Agency', 200],
   plan: ['Plan', 50],
@@ -181,6 +181,7 @@ exports.updateProject = async (req, res) => {
     ...(stageChanged && { stageUpdatedDate: new Date() }),
     updatedBy: req.user.id,
   })
+  await updateCurrentStage(project.id, req.user.id) 
   res.json(toResponse(await findProject(project.id)))
 }
 

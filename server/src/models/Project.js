@@ -81,7 +81,6 @@ const Project = sequelize.define(
     // Project Details form of the old portal
     referenceNumber: optionalText(100),
     brief: optionalText(2000),
-    scope: optionalText(2000),
     fundingCategory: optionalText(100),
     fundingAgency: optionalText(200),
     // PLAN is a reserved word in SQL Server
@@ -107,6 +106,11 @@ const Project = sequelize.define(
     },
     // When the project last moved to another stage
     stageUpdatedDate: { type: DataTypes.DATE, allowNull: true, field: 'stage_updated_date' },
+    
+    // Last stage whose sub-stages are completed: 1 = Prefeasibility / DPR, 2 = Tendering / Award
+    // currentStageId: { type: DataTypes.INTEGER, allowNull: true, field: 'current_stage_id' },
+    currentStageId: { type: DataTypes.INTEGER, allowNull: true, defaultValue: 1, field: 'current_stage_id' },
+
     createdBy: { type: DataTypes.INTEGER, allowNull: true, field: 'created_by' },
     updatedBy: {
       type: DataTypes.INTEGER,
