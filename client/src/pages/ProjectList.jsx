@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
-import { CheckCircle2, ChevronDown, Edit2, Eye, FileSearch, Gavel, HardHat, Plus, RotateCcw, SlidersHorizontal, Trash2 } from 'lucide-react'
+import { CheckCircle2, ChevronDown, Edit2, Eye, FileSearch, FileX2, Gavel, HardHat, RotateCcw, SlidersHorizontal, Trash2 } from 'lucide-react'
+import { RaiseDropModal, ReviewDropModal } from '../components/DropModals'
 import DataTable from '../components/DataTable'
 import { Alert, PageTitle, StatusBadge } from '../components/ui'
-import { primaryBg } from '../components/styles'
-import { canAddProject } from '../constants/roles'
+import { canDecideDropRequest, canRaiseDropRequest } from '../constants/roles'
 import { useAuthStore } from '../stores/useAuthStore'
 import { useProjectStore } from '../stores/useProjectStore'
 import { listDropRequests } from '../api/projects'
@@ -70,18 +70,41 @@ function ScheduleCell({ row }) {
   return <StatusBadge tone={row.scheduleDelayed ? 'danger' : 'success'}>{row.scheduleLabel}</StatusBadge>
 }
 
-function ActionCell({ row }) {
-  const dropped = row.status === 'Dropped'
-  const label = `${dropped ? 'View' : 'Edit'} ${row.projectCode}`
+// Opens the drop window of a project: to ask for the drop, or to decide a
+// request that is waiting. Completed projects cannot be dropped.
+function DropButton({ row, user, onDrop }) {
+  const pending = row.pendingDropRequest
+  const allowed = pending ? canDecideDropRequest(user) : canRaiseDropRequest(user) && row.tabKey !== 'completion'
+  if (row.status === 'Dropped' || !allowed) return null
+  const label = `${pending ? 'Review drop request of' : 'Drop'} ${row.projectCode}`
   return (
-    <Link
-      to={`/projects/${row.id}`}
-      className="inline-flex rounded p-1 text-ink-dim transition-colors hover:bg-brass/10 hover:text-brass"
+    <button
+      type="button"
+      onClick={() => onDrop(row)}
+      className={`inline-flex rounded p-1 transition-colors ${pending ? 'text-amber-600 hover:bg-amber-500/10' : 'text-red-600 hover:bg-red-500/10'}`}
       title={label}
       aria-label={label}
     >
-      {dropped ? <Eye size={14} strokeWidth={1.8} /> : <Edit2 size={14} strokeWidth={1.8} />}
-    </Link>
+      {pending ? <Gavel size={14} strokeWidth={1.8} /> : <FileX2 size={14} strokeWidth={1.8} />}
+    </button>
+  )
+}
+
+function ActionCell({ row, user, onDrop }) {
+  const dropped = row.status === 'Dropped'
+  const label = `${dropped ? 'View' : 'Edit'} ${row.projectCode}`
+  return (
+    <div className="flex items-center justify-center gap-1">
+      <Link
+        to={`/projects/${row.id}`}
+        className="inline-flex rounded p-1 text-ink-dim transition-colors hover:bg-brass/10 hover:text-brass"
+        title={label}
+        aria-label={label}
+      >
+        {dropped ? <Eye size={14} strokeWidth={1.8} /> : <Edit2 size={14} strokeWidth={1.8} />}
+      </Link>
+      <DropButton row={row} user={user} onDrop={onDrop} />
+    </div>
   )
 }
 
@@ -108,7 +131,8 @@ const SNO = { key: '_sno', label: 'S.No', noExport: true, render: (r) => <span c
 const ID = { key: 'projectCode', label: 'Project ID', sortable: true, render: (r) => <ProjectIdCell row={r} /> }
 const NAME = { key: 'name', label: 'Project Name', sortable: true, render: (r) => <ProjectNameCell row={r} /> }
 const REF = { key: 'referenceNumber', label: 'Project Reference Number', sortable: true, render: (r) => r.referenceNumber || dash }
-const ACTION = { key: '_action', label: 'Action', noExport: true, align: 'center', render: (r) => <ActionCell row={r} /> }
+// The page adds its render, which needs the user and the drop window
+const ACTION = { key: '_action', label: 'Action', noExport: true, align: 'center' }
 const PHYSICAL = progress('physicalProgress', 'Physical Progress', 'var(--color-brass)')
 const FINANCIAL = progress('financialProgress', 'Financial Progress', 'var(--color-sea)')
 
@@ -334,7 +358,10 @@ export default function ProjectList() {
   const { projects, loaded, loading, error, fetchProjects } = useProjectStore()
   const user = useAuthStore((s) => s.user)
   // Result of adding a project, handed over by the Add Project page
-  const notice = useLocation().state?.notice
+  const addNotice = useLocation().state?.notice
+  const [dropNotice, setDropNotice] = useState(null)
+  const notice = dropNotice ?? addNotice
+  const [dropping, setDropping] = useState(null) // the project whose drop window is open
   const [searchParams, setSearchParams] = useSearchParams()
   const { stages, ready: mastersReady, error: mastersError } = useMasters()
   const tabs = useMemo(() => stageTabs(stages), [stages])
@@ -342,6 +369,7 @@ export default function ProjectList() {
   const activeTab = tab.key
   const [filters, setFilters] = useState(EMPTY_FILTERS)
   const [filtersOpen, setFiltersOpen] = useState(false)
+  const [dropVersion, setDropVersion] = useState(0) // bumped after a drop request is raised or decided
   // Approved drop requests, for the Dropped tab's reason and date (by project id)
   const [dropDecisions, setDropDecisions] = useState({})
 
@@ -363,7 +391,7 @@ export default function ProjectList() {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [dropVersion])
 
   // Fields entered in the project form that the server does not store yet
   const allRows = useMemo(
@@ -394,6 +422,18 @@ export default function ProjectList() {
   const filterCount = activeFilterCount(filters, activeTab)
 
   const changeTab = (key) => setSearchParams(key === tabs[0].key ? {} : { stage: key }, { replace: true })
+
+  const columns = useMemo(
+    () => COLUMNS[activeTab].map((c) => (c === ACTION ? { ...c, render: (r) => <ActionCell row={r} user={user} onDrop={setDropping} /> } : c)),
+    [activeTab, user]
+  )
+
+  const finishDrop = (text) => {
+    setDropNotice({ type: 'success', text: `${dropping.projectCode}: ${text}` })
+    setDropping(null)
+    setDropVersion((v) => v + 1)
+    fetchProjects({ force: true })
+  }
 
   const filterSlot = (
     <div className="flex items-center gap-2">
@@ -426,17 +466,6 @@ export default function ProjectList() {
     </div>
   )
 
-  const addProjectLink = canAddProject(user) && (
-    <Link
-      to="/projects/new"
-      className="flex h-8 items-center gap-1.5 rounded border border-transparent px-3 text-xs font-semibold text-cream transition-opacity hover:opacity-90"
-      style={primaryBg}
-    >
-      <Plus size={13} strokeWidth={1.8} aria-hidden="true" />
-      Add Project
-    </Link>
-  )
-
   return (
     <section className="p-3 sm:p-5 lg:p-6">
       <PageTitle title="Project List" subtitle="Central Plan Works - All projects under ALHW" />
@@ -455,10 +484,9 @@ export default function ProjectList() {
             <DataTable
               key={activeTab}
               title={`Project List - ${tab.label}`}
-              columns={COLUMNS[activeTab]}
+              columns={columns}
               data={rows}
               filterSlot={filterSlot}
-              toolbarActions={addProjectLink}
               panel={filtersOpen ? <FilterPanel tab={activeTab} filters={filters} setFilter={setFilter} islands={islands} onReset={resetFilters} /> : null}
               searchPlaceholder="Search project ID, name, reference…"
               emptyText={filterCount ? 'No projects match these filters.' : `No projects in ${tab.label}.`}
@@ -466,6 +494,17 @@ export default function ProjectList() {
           )}
         </div>
       </div>
+      {dropping &&
+        (dropping.pendingDropRequest ? (
+          <ReviewDropModal
+            project={dropping}
+            request={dropping.pendingDropRequest}
+            onClose={() => setDropping(null)}
+            onDecided={(decision) => finishDrop(decision === 'approve' ? 'project dropped.' : 'drop request rejected.')}
+          />
+        ) : (
+          <RaiseDropModal project={dropping} onClose={() => setDropping(null)} onRaised={() => finishDrop('drop request submitted.')} />
+        ))}
     </section>
   )
 }

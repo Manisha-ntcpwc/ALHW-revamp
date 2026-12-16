@@ -195,6 +195,8 @@ const requestIncludes = [
 exports.createDropRequest = async (req, res) => {
   const project = await findProject(req.params.id)
   if (project.status === PROJECT_STATUS.DROPPED) throw conflict('This project has already been dropped')
+  const completed = await findStageByKey(STAGE_KEYS.COMPLETION)
+  if (completed && project.stage === completed.projectStage) throw conflict('A completed project cannot be dropped')
   if (project.dropRequests?.length) throw conflict('A drop request for this project is already awaiting a decision')
 
   const reason = requireString(req.body?.reason, 'Reason')

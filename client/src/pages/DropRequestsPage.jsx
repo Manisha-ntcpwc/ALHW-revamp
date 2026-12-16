@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
+import { ReviewDropModal } from '../components/DropModals'
 import DataTable from '../components/DataTable'
 import { Alert, PageTitle, StatusBadge } from '../components/ui'
 import { formatDateTime } from '../lib/format'
@@ -19,6 +20,11 @@ export default function DropRequestsPage() {
   // What was loaded, and for which filter: a result for another filter counts as still loading
   const [loaded, setLoaded] = useState({ status: null, requests: [], error: '' })
 
+  // The request being decided in the review window, and the result to show
+  const [reviewing, setReviewing] = useState(null)
+  const [notice, setNotice] = useState('')
+  const [version, setVersion] = useState(0) // bumped to load again after a decision
+
   useEffect(() => {
     let cancelled = false
     listDropRequests({ status: status === 'All' ? undefined : status })
@@ -27,7 +33,7 @@ export default function DropRequestsPage() {
     return () => {
       cancelled = true
     }
-  }, [status])
+  }, [status, version])
 
   const loading = loaded.status !== status
   const { requests, error } = loaded
@@ -82,15 +88,33 @@ export default function DropRequestsPage() {
     { key: 'status', label: 'Status', sortable: true, render: (row) => <StatusBadge tone={DROP_REQUEST_TONES[row.status]}>{row.status}</StatusBadge> },
     { key: 'decision', label: 'Decided By', sortable: false },
     {
+      key: 'decisionRemarks',
+      label: 'Remarks',
+      sortable: false,
+      render: (row) =>
+        row.decisionRemarks ? (
+          <span className="line-clamp-2 max-w-xs" title={row.decisionRemarks}>
+            {row.decisionRemarks}
+          </span>
+        ) : (
+          '-'
+        ),
+    },
+    {
       key: '_action',
       label: 'Action',
       sortable: false,
       noExport: true,
-      render: (row) => (
-        <Link to={`/projects/${row.projectId}`} className="text-xs font-semibold text-seal hover:underline">
-          {isDecider && row.status === 'Pending' ? 'Review' : 'View'}
-        </Link>
-      ),
+      render: (row) =>
+        isDecider && row.status === 'Pending' ? (
+          <button type="button" onClick={() => setReviewing(row)} className="text-xs font-semibold text-seal hover:underline" aria-label={`Review ${row.projectCode}`}>
+            Review
+          </button>
+        ) : (
+          <Link to={`/projects/${row.projectId}`} className="text-xs font-semibold text-seal hover:underline">
+            View
+          </Link>
+        ),
     },
   ]
 
@@ -124,6 +148,9 @@ export default function DropRequestsPage() {
         }
       />
       <div className="rounded-xl border border-ink/10 bg-ivory p-3 shadow-sm sm:p-5">
+        <Alert type="success" className="mb-3">
+          {notice}
+        </Alert>
         <Alert type="error" className="mb-3">
           {error}
         </Alert>
@@ -133,6 +160,18 @@ export default function DropRequestsPage() {
           <DataTable title="Drop Requests" columns={columns} data={rows} filterSlot={statusSlot} />
         )}
       </div>
+      {reviewing && (
+        <ReviewDropModal
+          project={reviewing.project}
+          request={reviewing}
+          onClose={() => setReviewing(null)}
+          onDecided={(decision) => {
+            setNotice(`${reviewing.projectCode}: ${decision === 'approve' ? 'project dropped.' : 'drop request rejected.'}`)
+            setReviewing(null)
+            setVersion((v) => v + 1)
+          }}
+        />
+      )}
     </section>
   )
 }

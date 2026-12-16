@@ -11,7 +11,6 @@ export const ROLES = Object.freeze({
 export const ALL_ROLES = Object.values(ROLES)
 
 export const canManageUsers = (user) => user?.role === ROLES.SUPER_ADMIN
-export const canAddProject = (user) => user?.role === ROLES.NODAL_OFFICER
 export const canRaiseDropRequest = (user) => user?.role === ROLES.NODAL_OFFICER
 // Nodal Officers decide too for now (DROP_DECIDER_ROLES on the server)
 const DROP_DECIDER_ROLES = [ROLES.ADMIN, ROLES.SUPER_ADMIN, ROLES.NODAL_OFFICER]

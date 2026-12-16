@@ -19,7 +19,7 @@ export default function DropDecisionForm({ request, onDecided }) {
     setError('')
     try {
       await decideDropRequest(request.id, { decision, remarks: remarks.trim() })
-      onDecided()
+      onDecided(decision)
     } catch (err) {
       setError(err.message)
       setBusy(null)
