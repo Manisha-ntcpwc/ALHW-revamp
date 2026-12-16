@@ -1,5 +1,5 @@
-import { useState, useEffect } from 'react'
-import { Plus, Edit2, ChevronLeft, ChevronRight } from 'lucide-react'
+import { useState, useEffect, useMemo } from 'react'
+import { Plus, Edit2, ChevronLeft, ChevronRight, Search, X, Inbox } from 'lucide-react'
 import { Alert, PageTitle } from '../components/ui'
 import { primaryBg } from '../components/styles'
 import { Toggle } from '../components/DataTable'
@@ -7,9 +7,8 @@ import { useAuthStore } from '../stores/useAuthStore'
 import { useMasterStore } from '../stores/useMasterStore'
 import { listMaster, createMaster, updateMaster } from '../api/masters'
 
-const PAGE_SIZE = 10
+const PAGE_SIZE_OPTIONS = [10, 25, 50]
 
-// key = the response key of GET /api/masters, same as MASTERS in the server model file
 const MASTER_TYPES = [
   { key: 'fundingCategories', label: 'Funding Category' },
   { key: 'plans', label: 'Plan' },
@@ -21,7 +20,6 @@ const MASTER_TYPES = [
   { key: 'userRoles', label: 'Role' },
 ]
 
-// Fields of the Add / Edit dialog, per master. Anything not listed gets just a name.
 const FORM_FIELDS = {
   // As long as the columns they are saved in
   criticalities: [{ key: 'name', label: 'Criticality Name', required: true, maxLength: 40 }],
@@ -38,8 +36,12 @@ const FORM_FIELDS = {
 const fieldsFor = (type, label) =>
   FORM_FIELDS[type] ?? [{ key: 'name', label: `${label} Name`, required: true, maxLength: 200 }]
 
-const inputCls = 'h-8 rounded border border-ink/12 bg-ivory px-2 text-sm'
-const modalInputCls = 'h-9 w-full rounded border border-ink/12 bg-ivory px-2 text-sm'
+const inputCls =
+  'h-9 rounded-md border border-ink/12 bg-ivory px-2.5 text-sm text-ink outline-none transition focus:border-seal/60 focus:ring-2 focus:ring-seal/15'
+// Pop-up fields: no border, no focus ring, just a light fill
+const modalInputCls =
+  'h-10 w-full rounded-md !border-0 bg-ink/5 px-3 text-sm text-ink !outline-none !ring-0 !shadow-none focus:!border-0 focus:!outline-none focus:!ring-0 focus:!shadow-none'
+const noFocusStyle = { outline: 'none', boxShadow: 'none', border: 'none' }
 
 // Up to 5 page numbers around the current page
 const pageNumbers = (page, totalPages) => {
@@ -57,6 +59,13 @@ function MasterFormModal({ title, fields, groups, initial, onClose, onSave }) {
   const [saving, setSaving] = useState(false)
 
   const setValue = (key, value) => setValues((v) => ({ ...v, [key]: value }))
+
+  // Close on Escape
+  useEffect(() => {
+    const onKey = (e) => e.key === 'Escape' && !saving && onClose()
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose, saving])
 
   const submit = async (e) => {
     e.preventDefault()
@@ -77,66 +86,101 @@ function MasterFormModal({ title, fields, groups, initial, onClose, onSave }) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={onClose}>
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-[1px]"
+      onClick={() => !saving && onClose()}
+    >
       <div
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="w-full max-w-md rounded-xl border border-ink/10 bg-ivory p-5 shadow-lg"
+        className="w-full max-w-md overflow-hidden rounded-xl bg-ivory shadow-xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <h2 className="mb-4 text-base font-semibold text-ink">{title}</h2>
-        <form onSubmit={submit} className="space-y-3">
-          {fields.map((f, i) => (
-            <div key={f.key}>
-              <label htmlFor={`form-${f.key}`} className="mb-1 block text-xs font-medium text-ink-dim">
-                {f.label}
-                {f.required && <span className="text-red-600"> *</span>}
-              </label>
-              {f.type === 'select' ? (
-                <select
-                  id={`form-${f.key}`}
-                  value={values[f.key] ?? ''}
-                  onChange={(e) => setValue(f.key, e.target.value)}
-                  className={modalInputCls}
-                >
-                  <option value="">None</option>
-                  {groups
-                    // keep the current group in the list even if it was switched off
-                    .filter((g) => g.status || g.id === initial?.[f.key])
-                    .map((g) => (
-                      <option key={g.id} value={g.id}>
-                        {g.name}
-                      </option>
-                    ))}
-                </select>
-              ) : (
-                <input
-                  id={`form-${f.key}`}
-                  autoFocus={i === 0}
-                  value={values[f.key] ?? ''}
-                  maxLength={f.maxLength}
-                  onChange={(e) => setValue(f.key, f.upper ? e.target.value.toUpperCase() : e.target.value)}
-                  className={modalInputCls}
-                />
-              )}
-            </div>
-          ))}
+        <div className="flex items-center justify-between px-5 py-3.5" style={primaryBg}>
+          <h2 className="text-base font-semibold text-cream">{title}</h2>
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={saving}
+            className="rounded p-1 text-cream/80 transition-colors hover:bg-white/15 hover:text-cream"
+            aria-label="Close"
+          >
+            <X size={16} strokeWidth={1.8} />
+          </button>
+        </div>
 
-          {error && <p className="text-xs text-red-600">{error}</p>}
+        <form onSubmit={submit}>
+          <div className="space-y-4 px-5 py-4">
+            {fields.map((f, i) => {
+              const val = values[f.key] ?? ''
+              return (
+                <div key={f.key}>
+                  <div className="mb-1 flex items-baseline justify-between">
+                    <label htmlFor={`form-${f.key}`} className="text-xs font-medium text-ink-dim">
+                      {f.label}
+                      {f.required && <span className="text-red-600"> *</span>}
+                    </label>
+                    {f.maxLength && f.type !== 'select' && (
+                      <span className="text-[11px] tabular-nums text-ink-faint">
+                        {val.toString().length}/{f.maxLength}
+                      </span>
+                    )}
+                  </div>
+                  {f.type === 'select' ? (
+                    <select
+                      id={`form-${f.key}`}
+                      value={val}
+                      onChange={(e) => setValue(f.key, e.target.value)}
+                      className={modalInputCls}
+                      style={noFocusStyle}
+                    >
+                      <option value="">None</option>
+                      {groups
+                        // keep the current group in the list even if it was switched off
+                        .filter((g) => g.status || g.id === initial?.[f.key])
+                        .map((g) => (
+                          <option key={g.id} value={g.id}>
+                            {g.name}
+                          </option>
+                        ))}
+                    </select>
+                  ) : (
+                    <input
+                      id={`form-${f.key}`}
+                      autoFocus={i === 0}
+                      value={val}
+                      maxLength={f.maxLength}
+                      placeholder={`Enter ${f.label.toLowerCase()}`}
+                      onChange={(e) => setValue(f.key, f.upper ? e.target.value.toUpperCase() : e.target.value)}
+                      className={`${modalInputCls} ${f.upper ? 'font-mono tracking-wide' : ''}`}
+                      style={noFocusStyle}
+                    />
+                  )}
+                </div>
+              )
+            })}
 
-          <div className="flex justify-end gap-2 pt-2">
+            {error && (
+              <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-xs text-red-700">
+                {error}
+              </p>
+            )}
+          </div>
+
+          <div className="flex justify-end gap-2 px-5 pb-4 pt-1">
             <button
               type="button"
               onClick={onClose}
-              className="h-9 rounded border border-ink/12 px-4 text-xs font-semibold text-ink-dim hover:bg-ink/5"
+              disabled={saving}
+              className="h-9 rounded-md border border-ink/12 px-4 text-xs font-semibold text-ink-dim hover:bg-ink/5"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="h-9 rounded px-4 text-xs font-semibold text-cream hover:opacity-90 disabled:opacity-60"
+              className="h-9 min-w-20 rounded-md px-4 text-xs font-semibold text-cream hover:opacity-90 disabled:opacity-60"
               style={primaryBg}
             >
               {saving ? 'Saving…' : initial ? 'Update' : 'Save'}
@@ -159,6 +203,10 @@ export default function MasterManagementPage() {
   const [showAdd, setShowAdd] = useState(false)
   const [editRow, setEditRow] = useState(null) // the row open in the Edit dialog
   const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(PAGE_SIZE_OPTIONS[0])
+  const [search, setSearch] = useState('')
+  const [statusFilter, setStatusFilter] = useState('all') // all | active | inactive
+  const [togglingIds, setTogglingIds] = useState(() => new Set())
 
   const report = (t, text) => setFeedback({ type: t, text })
   const label = MASTER_TYPES.find((m) => m.key === type).label
@@ -166,16 +214,43 @@ export default function MasterManagementPage() {
   const showCode = type === 'userRoles'
   const columnCount = 4 + (isIsland ? 1 : 0) + (showCode ? 1 : 0)
 
-  const totalPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE))
+  // Success messages fade away on their own; errors stay until the next action
+  useEffect(() => {
+    if (feedback.type !== 'success') return
+    const t = setTimeout(() => setFeedback({ type: null, text: '' }), 4000)
+    return () => clearTimeout(t)
+  }, [feedback])
+
+  const groupName = (id) => groups.find((g) => g.id === id)?.name
+
+  const activeCount = rows.filter((r) => r.status).length
+
+  const filteredRows = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    return rows.filter((r) => {
+      if (statusFilter === 'active' && !r.status) return false
+      if (statusFilter === 'inactive' && r.status) return false
+      if (!q) return true
+      return [r.name, r.roleCode, isIsland ? groupName(r.islandGroupId) : null]
+        .filter(Boolean)
+        .some((v) => v.toString().toLowerCase().includes(q))
+    })
+  }, [rows, search, statusFilter, groups]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const totalPages = Math.max(1, Math.ceil(filteredRows.length / pageSize))
   const currentPage = Math.min(page, totalPages)
-  const firstIndex = (currentPage - 1) * PAGE_SIZE
-  const pageRows = rows.slice(firstIndex, firstIndex + PAGE_SIZE)
+  const firstIndex = (currentPage - 1) * pageSize
+  const pageRows = filteredRows.slice(firstIndex, firstIndex + pageSize)
+  const isFiltered = search.trim() !== '' || statusFilter !== 'all'
 
   useEffect(() => {
     setLoading(true)
     setEditRow(null)
     setShowAdd(false)
     setPage(1)
+    setSearch('')
+    setStatusFilter('all')
+    setFeedback({ type: null, text: '' })
     const requests = [listMaster(type)]
     if (isIsland) requests.push(listMaster('islandGroups'))
     Promise.all(requests)
@@ -187,7 +262,8 @@ export default function MasterManagementPage() {
       .finally(() => setLoading(false))
   }, [type]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const groupName = (id) => groups.find((g) => g.id === id)?.name
+  // Back to page 1 whenever the filters change
+  useEffect(() => setPage(1), [search, statusFilter, pageSize])
 
   const invalidateMasters = useMasterStore((s) => s.invalidate)
   const replaceRow = (saved) => {
@@ -195,12 +271,22 @@ export default function MasterManagementPage() {
     invalidateMasters()
   }
 
-  // Status toggle: errors show at the top of the card
+  // Status toggle: errors show at the top of the card. Ignores clicks while a save is running.
   const toggleStatus = async (row) => {
+    if (togglingIds.has(row.id)) return
+    setTogglingIds((s) => new Set(s).add(row.id))
     try {
-      replaceRow(await updateMaster(type, row.id, { status: !row.status, userId }))
+      const saved = await updateMaster(type, row.id, { status: !row.status, userId })
+      replaceRow(saved)
+      report('success', `"${saved.name}" is now ${saved.status ? 'active' : 'inactive'}.`)
     } catch (err) {
       report('error', `Could not save: ${err.message}`)
+    } finally {
+      setTogglingIds((s) => {
+        const next = new Set(s)
+        next.delete(row.id)
+        return next
+      })
     }
   }
 
@@ -215,7 +301,10 @@ export default function MasterManagementPage() {
     const created = await createMaster(type, { ...normalise(values), sortOrder: rows.length + 1 })
     setRows((prev) => [...prev, created])
     invalidateMasters()
-    setPage(Math.ceil((rows.length + 1) / PAGE_SIZE)) // show the page with the new row
+    // clear filters so the new row is visible, then show its page
+    setSearch('')
+    setStatusFilter('all')
+    setTimeout(() => setPage(Math.ceil((rows.length + 1) / pageSize)))
     setShowAdd(false)
     report('success', `Added "${created.name}".`)
   }
@@ -228,138 +317,266 @@ export default function MasterManagementPage() {
   }
 
   const pageBtnCls = (active) =>
-    `flex h-8 min-w-8 items-center justify-center rounded border px-2 text-xs font-semibold transition-colors ${
+    `flex h-8 min-w-8 items-center justify-center rounded-md border px-2 text-xs font-semibold transition-colors ${
       active ? 'border-transparent text-cream' : 'border-ink/12 text-ink-dim hover:bg-ink/5'
+    }`
+
+  const filterBtnCls = (active) =>
+    `h-7 rounded px-3 text-xs font-semibold transition-colors ${
+      active ? 'bg-ivory text-ink shadow-sm' : 'text-ink-dim hover:text-ink'
     }`
 
   return (
     <section className="p-3 sm:p-5 lg:p-6">
       <PageTitle title="Master Management" subtitle="Manage the choices used in the project form" />
 
-      <div className="mb-4 flex flex-wrap items-center gap-3">
-        <label htmlFor="master-type" className="text-sm font-medium text-ink-dim">
-          Master:
-        </label>
-        <select
-          id="master-type"
-          value={type}
-          onChange={(e) => setType(e.target.value)}
-          className={`${inputCls} h-9 font-semibold`}
-        >
-          {MASTER_TYPES.map((m) => (
-            <option key={m.key} value={m.key}>
-              {m.label}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      <div className="rounded-xl border border-ink/10 bg-ivory p-3 shadow-sm sm:p-5">
-        <Alert type={feedback.type ?? 'info'} className="mb-3">
-          {feedback.text}
-        </Alert>
-
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-base font-semibold text-ink">{label} List</h2>
+      <div className="rounded-xl border border-ink/10 bg-ivory shadow-sm">
+        {/* Card header: master picker + add button */}
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-t-xl border-b border-ink/10 bg-ink/[0.04] px-3 py-4 sm:px-5">
+          <div className="flex flex-wrap items-center gap-3">
+            <label htmlFor="master-type" className="text-sm font-medium text-ink-dim">
+              Master
+            </label>
+            <select
+              id="master-type"
+              value={type}
+              onChange={(e) => setType(e.target.value)}
+              className="h-9 min-w-52 cursor-pointer rounded-md border !border-ink/12 bg-ivory px-2.5 text-sm font-semibold text-ink !outline-none !ring-0 !shadow-none focus:!border-ink/12 focus:!outline-none focus:!ring-0 focus:!shadow-none focus-visible:!outline-none"
+              style={{ outline: 'none', boxShadow: 'none' }}
+            >
+              {MASTER_TYPES.map((m) => (
+                <option key={m.key} value={m.key}>
+                  {m.label}
+                </option>
+              ))}
+            </select>
+            {!loading && (
+              <span className="text-xs text-ink-faint">
+              
+              </span>
+            )}
+          </div>
           <button
             onClick={() => setShowAdd(true)}
-            className="flex h-9 items-center gap-1.5 rounded px-3 text-xs font-semibold text-cream hover:opacity-90"
+            disabled={loading}
+            className="flex h-9 items-center gap-1.5 rounded-md px-3.5 text-xs font-semibold text-cream hover:opacity-90 disabled:opacity-60"
             style={primaryBg}
           >
-            <Plus size={14} strokeWidth={1.8} aria-hidden="true" />
+            <Plus size={14} strokeWidth={2} aria-hidden="true" />
             Add {label}
           </button>
         </div>
 
-        {loading ? (
-          <p className="py-8 text-center text-sm text-ink-dim">Loading…</p>
-        ) : (
-          <>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead>
-                  <tr className="border-b border-ink/10 text-xs uppercase text-ink-faint">
-                    <th className="px-3 py-2">S.No</th>
-                    <th className="px-3 py-2">{label} Name</th>
-                    {showCode && <th className="px-3 py-2">Role Code</th>}
-                    {isIsland && <th className="px-3 py-2">Island Group</th>}
-                    <th className="px-3 py-2">Status</th>
-                    <th className="px-3 py-2">Edit</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {pageRows.map((row, i) => (
-                    <tr key={row.id} className="border-b border-ink/5">
-                      <td className="px-3 py-2 text-ink-faint">{firstIndex + i + 1}</td>
-                      <td className="px-3 py-2">{row.name}</td>
-                      {showCode && <td className="px-3 py-2">{row.roleCode ?? '-'}</td>}
-                      {isIsland && <td className="px-3 py-2">{groupName(row.islandGroupId) ?? '-'}</td>}
-                      <td className="px-3 py-2">
-                        <Toggle checked={row.status} onChange={() => toggleStatus(row)} label={`Toggle ${row.name}`} />
+        <div className="p-3 sm:p-5">
+          {feedback.text && (
+            <Alert type={feedback.type ?? 'info'} className="mb-4">
+              {feedback.text}
+            </Alert>
+          )}
+
+          {/* Toolbar: title, search, status filter */}
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-base font-semibold text-ink">{label} List</h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative">
+                <Search
+                  size={14}
+                  strokeWidth={1.8}
+                  className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-faint"
+                  aria-hidden="true"
+                />
+                <input
+                  type="search"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder={`Search ${label.toLowerCase()}…`}
+                  aria-label={`Search ${label}`}
+                  className={`${inputCls} w-56 pl-8`}
+                />
+              </div>
+              <div role="group" aria-label="Filter by status" className="flex rounded-md bg-ink/5 p-1">
+                {[
+                  ['all', 'All'],
+                  ['active', 'Active'],
+                  ['inactive', 'Inactive'],
+                ].map(([key, text]) => (
+                  <button
+                    key={key}
+                    onClick={() => setStatusFilter(key)}
+                    aria-pressed={statusFilter === key}
+                    className={filterBtnCls(statusFilter === key)}
+                  >
+                    {text}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto rounded-lg border border-ink/10">
+            <table className="w-full text-left text-sm">
+              <thead>
+                <tr className="border-b border-ink/10 bg-ink/[0.03] text-[11px] font-semibold uppercase tracking-wide text-ink-faint">
+                  <th className="w-16 px-4 py-2.5">S.No</th>
+                  <th className="px-4 py-2.5">{label} Name</th>
+                  {showCode && <th className="px-4 py-2.5">Role Code</th>}
+                  {isIsland && <th className="px-4 py-2.5">Island Group</th>}
+                  <th className="w-28 px-4 py-2.5">Status</th>
+                  <th className="w-20 px-4 py-2.5 text-center">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {loading &&
+                  Array.from({ length: 5 }, (_, i) => (
+                    <tr key={`sk-${i}`} className="border-b border-ink/5 last:border-0">
+                      <td colSpan={columnCount} className="px-4 py-3">
+                        <div className="h-4 animate-pulse rounded bg-ink/5" />
                       </td>
-                      <td className="px-3 py-2">
+                    </tr>
+                  ))}
+
+                {!loading &&
+                  pageRows.map((row, i) => (
+                    <tr
+                      key={row.id}
+                      className="border-b border-ink/5 transition-colors last:border-0 hover:bg-ink/[0.025]"
+                    >
+                      <td className="px-4 py-2.5 tabular-nums text-ink-faint">{firstIndex + i + 1}</td>
+                      <td className={`px-4 py-2.5 font-medium ${row.status ? 'text-ink' : 'text-ink-faint'}`}>
+                        {row.name}
+                      </td>
+                      {showCode && (
+                        <td className="px-4 py-2.5">
+                          {row.roleCode ? (
+                            <code className="rounded bg-ink/5 px-1.5 py-0.5 font-mono text-xs text-ink-dim">
+                              {row.roleCode}
+                            </code>
+                          ) : (
+                            <span className="text-ink-faint">—</span>
+                          )}
+                        </td>
+                      )}
+                      {isIsland && (
+                        <td className="px-4 py-2.5 text-ink-dim">{groupName(row.islandGroupId) ?? '—'}</td>
+                      )}
+                      <td className="px-4 py-2.5">
+                        <div
+                          className={`flex items-center ${togglingIds.has(row.id) ? 'pointer-events-none opacity-50' : ''}`}
+                        >
+                          <Toggle
+                            checked={row.status}
+                            onChange={() => toggleStatus(row)}
+                            label={`Toggle ${row.name}`}
+                          />
+                        </div>
+                      </td>
+                      <td className="px-4 py-2.5 text-center">
                         <button
                           onClick={() => setEditRow(row)}
-                          className="rounded p-1 text-ink-dim hover:bg-seal/10 hover:text-seal"
+                          className="inline-flex rounded-md p-1.5 text-ink-dim transition-colors hover:bg-seal/10 hover:text-seal"
                           aria-label={`Edit ${row.name}`}
+                          title="Edit"
                         >
                           <Edit2 size={14} strokeWidth={1.8} />
                         </button>
                       </td>
                     </tr>
                   ))}
-                  {rows.length === 0 && (
-                    <tr>
-                      <td colSpan={columnCount} className="px-3 py-8 text-center text-ink-dim">
-                        No entries yet.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
 
-            {rows.length > 0 && (
-              <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-                <p className="text-xs text-ink-dim">
-                  Showing {firstIndex + 1} to {Math.min(firstIndex + PAGE_SIZE, rows.length)} of {rows.length}
-                </p>
-
-                {totalPages > 1 && (
-                  <nav aria-label="Pagination" className="flex items-center gap-1">
-                    <button
-                      onClick={() => setPage(currentPage - 1)}
-                      disabled={currentPage === 1}
-                      className={`${pageBtnCls(false)} disabled:cursor-not-allowed disabled:opacity-40`}
-                      aria-label="Previous page"
-                    >
-                      <ChevronLeft size={14} strokeWidth={1.8} />
-                    </button>
-                    {pageNumbers(currentPage, totalPages).map((n) => (
-                      <button
-                        key={n}
-                        onClick={() => setPage(n)}
-                        aria-current={n === currentPage ? 'page' : undefined}
-                        className={pageBtnCls(n === currentPage)}
-                        style={n === currentPage ? primaryBg : undefined}
-                      >
-                        {n}
-                      </button>
-                    ))}
-                    <button
-                      onClick={() => setPage(currentPage + 1)}
-                      disabled={currentPage === totalPages}
-                      className={`${pageBtnCls(false)} disabled:cursor-not-allowed disabled:opacity-40`}
-                      aria-label="Next page"
-                    >
-                      <ChevronRight size={14} strokeWidth={1.8} />
-                    </button>
-                  </nav>
+                {!loading && filteredRows.length === 0 && (
+                  <tr>
+                    <td colSpan={columnCount} className="px-4 py-12 text-center">
+                      <Inbox size={28} strokeWidth={1.4} className="mx-auto mb-2 text-ink-faint" aria-hidden="true" />
+                      {isFiltered ? (
+                        <>
+                          <p className="text-sm text-ink-dim">No {label.toLowerCase()} matches your filters.</p>
+                          <button
+                            onClick={() => {
+                              setSearch('')
+                              setStatusFilter('all')
+                            }}
+                            className="mt-2 text-xs font-semibold text-seal hover:underline"
+                          >
+                            Clear filters
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <p className="text-sm text-ink-dim">No {label.toLowerCase()} entries yet.</p>
+                          <button
+                            onClick={() => setShowAdd(true)}
+                            className="mt-2 text-xs font-semibold text-seal hover:underline"
+                          >
+                            Add the first one
+                          </button>
+                        </>
+                      )}
+                    </td>
+                  </tr>
                 )}
+              </tbody>
+            </table>
+          </div>
+
+          {!loading && filteredRows.length > 0 && (
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-3 text-xs text-ink-dim">
+                <span>
+                  Showing <b className="text-ink">{firstIndex + 1}</b>–
+                  <b className="text-ink">{Math.min(firstIndex + pageSize, filteredRows.length)}</b> of{' '}
+                  <b className="text-ink">{filteredRows.length}</b>
+                  {isFiltered && ` (filtered from ${rows.length})`}
+                </span>
+                <label className="flex items-center gap-1.5">
+                  Rows per page
+                  <select
+                    value={pageSize}
+                    onChange={(e) => setPageSize(Number(e.target.value))}
+                    className="h-7 rounded border border-ink/12 bg-ivory px-1.5 text-xs"
+                  >
+                    {PAGE_SIZE_OPTIONS.map((n) => (
+                      <option key={n} value={n}>
+                        {n}
+                      </option>
+                    ))}
+                  </select>
+                </label>
               </div>
-            )}
-          </>
-        )}
+
+              {totalPages > 1 && (
+                <nav aria-label="Pagination" className="flex items-center gap-1">
+                  <button
+                    onClick={() => setPage(currentPage - 1)}
+                    disabled={currentPage === 1}
+                    className={`${pageBtnCls(false)} disabled:cursor-not-allowed disabled:opacity-40`}
+                    aria-label="Previous page"
+                  >
+                    <ChevronLeft size={14} strokeWidth={1.8} />
+                  </button>
+                  {pageNumbers(currentPage, totalPages).map((n) => (
+                    <button
+                      key={n}
+                      onClick={() => setPage(n)}
+                      aria-current={n === currentPage ? 'page' : undefined}
+                      className={pageBtnCls(n === currentPage)}
+                      style={n === currentPage ? primaryBg : undefined}
+                    >
+                      {n}
+                    </button>
+                  ))}
+                  <button
+                    onClick={() => setPage(currentPage + 1)}
+                    disabled={currentPage === totalPages}
+                    className={`${pageBtnCls(false)} disabled:cursor-not-allowed disabled:opacity-40`}
+                    aria-label="Next page"
+                  >
+                    <ChevronRight size={14} strokeWidth={1.8} />
+                  </button>
+                </nav>
+              )}
+            </div>
+          )}
+        </div>
       </div>
 
       {showAdd && (
