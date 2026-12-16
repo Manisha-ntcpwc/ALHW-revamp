@@ -17,8 +17,8 @@ const { ROLES } = require('../constants/roles')
 // Ids and names as the spec gives them
 const PROJECT_STAGES = [
   { id: 0, name: 'Not Started', key: 'details', projectStage: null, stepLabel: 'Project Details', stepHint: 'Details & location' },
-  { id: 1, name: 'Project Planning', key: 'planning', projectStage: 'Under Detailed Study', stepLabel: 'Project Planning (Prefeasibility)', stepHint: 'Survey & DPR preparation' },
-  { id: 2, name: 'Under Tendering', key: 'tendering', projectStage: 'Under Tendering', stepLabel: 'Tendering / Award', stepHint: 'Tender & award of contract' },
+  { id: 1, name: 'Project Planning', key: 'planning', projectStage: 'Under Detailed Study', stepLabel: 'Project Planning (Prefeasibility)', stepHint: 'Prefeasibility & DPR preparation' },
+  { id: 2, name: 'Under Tendering', key: 'tendering', projectStage: 'Under Tendering', stepLabel: 'Under Tendering', stepHint: 'Tender & award of contract' },
   { id: 3, name: 'Under Implementation', key: 'implementation', projectStage: 'Under Implementation', stepLabel: 'Under Implementation', stepHint: 'Progress, expenditure, outcomes' },
   { id: 4, name: 'Completed', key: 'completion', projectStage: 'Project Completed', stepLabel: 'Project Completion', stepHint: 'Completion date & certificate' },
 ]
@@ -58,6 +58,17 @@ async function seedStages() {
     { where: { key: 'planning', stepLabel: 'Prefeasibility / DPR' } }
   )
   if (relabelled) console.log(`[db] mmt_project_stage: relabelled the planning stage "${planning.stepLabel}"`)
+  const [rehinted] = await MmtProjectStage.update(
+    { stepHint: planning.stepHint },
+    { where: { key: 'planning', stepHint: 'Survey & DPR preparation' } }
+  )
+  if (rehinted) console.log(`[db] mmt_project_stage: changed the planning stage hint to "${planning.stepHint}"`)
+  const tendering = PROJECT_STAGES.find((s) => s.key === 'tendering')
+  const [renamed] = await MmtProjectStage.update(
+    { stepLabel: tendering.stepLabel },
+    { where: { key: 'tendering', stepLabel: 'Tendering / Award' } }
+  )
+  if (renamed) console.log(`[db] mmt_project_stage: relabelled the tendering stage "${tendering.stepLabel}"`)
   if (!(await MmtProjectSubstage.count())) {
     await MmtProjectSubstage.bulkCreate(PROJECT_SUBSTAGES)
     console.log('[db] filled mmt_project_substage')
