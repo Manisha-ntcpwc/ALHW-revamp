@@ -1,6 +1,6 @@
 const { Project, DropRequest } = require('../models')
 const { PROJECT_STATUS, DROP_REQUEST_STATUS, STAGE_KEYS } = require('../constants/projects')
-const { ROLES } = require('../constants/roles')
+const { DROP_DECIDER_ROLES } = require('../constants/roles')
 const { badRequest, conflict, notFound } = require('../utils/httpError')
 const {
   pick,
@@ -202,10 +202,10 @@ exports.createDropRequest = async (req, res) => {
   res.status(201).json(await DropRequest.findByPk(request.id, { include: requestIncludes }))
 }
 
-// Nodal Officers see the requests they raised; Admins see all
+// Those who decide requests see all of them; others only the ones they raised
 exports.listDropRequests = async (req, res) => {
   const where = {}
-  if (req.user.role === ROLES.NODAL_OFFICER) where.requestedBy = req.user.id
+  if (!DROP_DECIDER_ROLES.includes(req.user.role)) where.requestedBy = req.user.id
   if (req.query.status && Object.values(DROP_REQUEST_STATUS).includes(req.query.status)) {
     where.status = req.query.status
   }

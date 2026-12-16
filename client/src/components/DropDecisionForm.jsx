@@ -3,7 +3,7 @@ import { decideDropRequest } from '../api/projects'
 import { Alert, Button } from './ui'
 import { textareaCls } from './styles'
 
-// Approve or reject a pending drop request (Admin / Super Admin)
+// Approve or reject a pending drop request (canDecideDropRequest)
 export default function DropDecisionForm({ request, onDecided }) {
   const remarksId = useId()
   const [remarks, setRemarks] = useState('')

@@ -34,8 +34,8 @@ function RaiseRequestForm({ projectId, onRaised }) {
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-3">
       <p className="text-sm text-ink-dim">
-        If this project should no longer be pursued, raise a drop request. An Admin reviews it; once approved the project is
-        marked Dropped and locked.
+        If this project should no longer be pursued, raise a drop request. Once the request is approved, the
+        project is marked Dropped and locked.
       </p>
       <Alert type="error">{error}</Alert>
       <Field label="Reason for dropping" required>
@@ -76,7 +76,7 @@ function RequestHistory({ requests }) {
   )
 }
 
-// The drop part of the project page: raise (Nodal Officer), decide (Admin), history
+// The drop part of the project page: raise, decide (each for the roles allowed to), history
 export default function DropRequestPanel({ project, requests, user, onChanged }) {
   const pending = requests.find((r) => r.status === 'Pending')
   const isActive = project.status !== 'Dropped'
@@ -85,7 +85,7 @@ export default function DropRequestPanel({ project, requests, user, onChanged })
   if (pending && canDecideDropRequest(user)) {
     action = <DropDecisionForm request={pending} onDecided={onChanged} />
   } else if (pending) {
-    action = <Alert type="info">A drop request is awaiting an Admin&apos;s decision.</Alert>
+    action = <Alert type="info">A drop request is awaiting a decision.</Alert>
   } else if (isActive && canRaiseDropRequest(user)) {
     action = <RaiseRequestForm projectId={project.id} onRaised={onChanged} />
   }
