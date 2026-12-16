@@ -41,6 +41,26 @@ const ProjectCostRevision = sequelize.define(
   options('tbl_project_cost_revision', [{ name: 'tbl_project_cost_revision_project_id', fields: ['project_id'] }], appendOnly)
 )
 
+// Every change of a sub-stage's planned dates, with the reason. The latest
+// dates are in ProjectSubstage. (The table is not named after
+// tbl_project_substage_revision, which db/upgrade.js drops.)
+const ProjectDateRevision = sequelize.define(
+  'ProjectDateRevision',
+  {
+    id: id(),
+    projectId: projectId(),
+    // Row of mmt_project_substage
+    substageId: { type: DataTypes.INTEGER, allowNull: false },
+    previousStart: date(),
+    previousEnd: date(),
+    revisedStart: date(),
+    revisedEnd: date(),
+    remarks: { type: DataTypes.STRING(300), allowNull: false },
+    revisedBy: userRef(),
+  },
+  options('tbl_project_date_revision', [{ name: 'tbl_project_date_revision_project_id', fields: ['project_id'] }], appendOnly)
+)
+
 // One row of the Prefeasibility / DPR and Tendering / Award date tables
 const ProjectSubstage = sequelize.define(
   'ProjectSubstage',
@@ -143,6 +163,7 @@ const ProjectFile = sequelize.define(
 
 module.exports = {
   ProjectCostRevision,
+  ProjectDateRevision,
   ProjectSubstage,
   ProjectActivity,
   ProjectExpenditure,

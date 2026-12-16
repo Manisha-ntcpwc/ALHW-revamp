@@ -3,9 +3,10 @@ import { useNavigate } from 'react-router-dom'
 import {
   Menu,
   UserCircle2, ChevronDown, LogOut, UserCog,
-  Sun, Moon, Volume2, VolumeX,
+  Sun, Moon, Volume2, VolumeX, Maximize, Minimize,
 } from 'lucide-react'
 import { useApp } from '../context/useApp'
+import useFullscreen from '../hooks/useFullscreen'
 import { useAuthStore } from '../stores/useAuthStore'
 import { logout } from '../api/auth'
 import { t } from '../data/i18n'
@@ -15,6 +16,8 @@ const TEXT_LABELS = ['A', 'A+', 'A++']
 
 export default function TopNav({ onToggleSidebar }) {
   const { lang, setLang, theme, setTheme, textSize, setTextSize, speaking, toggleTTS } = useApp()
+  const { supported: canFullscreen, fullscreen, toggle: toggleFullscreen } = useFullscreen()
+  const fullscreenLabel = t(lang, fullscreen ? 'exitFullscreen' : 'fullscreen')
   const currentUser = useAuthStore((s) => s.user)
   const [userMenuOpen, setUserMenuOpen] = useState(false)
   const userMenuRef = useRef(null)
@@ -172,6 +175,18 @@ export default function TopNav({ onToggleSidebar }) {
               </div>
             )}
           </div>
+
+          {/* Full screen: last, in the top right corner */}
+          {canFullscreen && (
+            <button
+              onClick={toggleFullscreen}
+              aria-label={fullscreenLabel}
+              title={fullscreenLabel}
+              className="rounded p-1.5 transition-colors hover:bg-cream/8 hover:text-cream"
+            >
+              {fullscreen ? <Minimize size={17} strokeWidth={1.8} /> : <Maximize size={17} strokeWidth={1.8} />}
+            </button>
+          )}
         </div>
       </div>
 

@@ -7,7 +7,7 @@ export const updateProject = (id, changes) => api.put(`/projects/${id}`, changes
 
 // ── Stage workbench records ───────────────────────────────────
 
-// { substages, costRevisions, activities, expenditures, outcomes, files }
+// { substages, costRevisions, dateRevisions, activities, expenditures, outcomes, files }
 export const getProjectRecords = (id) => api.get(`/projects/${id}/records`)
 
 // Returns { project, costRevisions }
@@ -15,6 +15,10 @@ export const reviseProjectCost = (id, { cost, remarks }) => api.post(`/projects/
 
 // substages: { prefeasibility: { plannedStart, ... }, ... }; returns { substages }
 export const saveSubstages = (id, substages) => api.put(`/projects/${id}/substages`, { substages })
+
+// Returns { substages, dateRevisions }
+export const reviseSubstageDates = (id, substage, { plannedStart, plannedEnd, remarks }) =>
+  api.post(`/projects/${id}/substages/${substage}/date-revisions`, { plannedStart, plannedEnd, remarks })
 
 // list: activities | expenditures | outcomes
 export const createProjectRow = (id, list, row) => api.post(`/projects/${id}/${list}`, row)
