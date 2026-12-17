@@ -23,7 +23,7 @@ const TAB_ICONS = {
 }
 
 // current_stage_id → tab
-const TAB_BY_STAGE_ID = { 1: 'planning', 2: 'tendering', 3: 'implementation', 4: 'completion' }
+// const TAB_BY_STAGE_ID = { 1: 'planning', 2: 'tendering', 3: 'implementation', 4: 'completion' }
 
 // ── Cells ──────────────────────────────────────────────────────
 
@@ -403,17 +403,11 @@ export default function ProjectList() {
   // )
 
 
-    // The tab comes from current_stage_id; a project without one is listed nowhere
+  // The tab comes from current_stage_id; a project without one is listed nowhere
   const allRows = useMemo(
-    () =>
-      projects.map((p) => {
-        const row = toListRow(p, stages, dropDecisions)
-        const tabKey = row.tabKey === 'dropped' ? 'dropped' : TAB_BY_STAGE_ID[p.currentStageId] ?? null
-        return { ...row, tabKey }
-      }),
+    () => projects.map((p) => toListRow(p, stages, dropDecisions)),
     [projects, stages, dropDecisions]
   )
-
 
 
   

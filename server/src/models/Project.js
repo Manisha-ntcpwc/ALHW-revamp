@@ -52,11 +52,7 @@ const Project = sequelize.define(
         return value === null || value === undefined ? value : Number(value)
       },
     },
-    // Stage and criticality are checked against their master tables by the controller
-    stage: {
-      type: DataTypes.STRING(40),
-      allowNull: false,
-    },
+    // criticality are checked against their master tables by the controller
     criticality: {
       type: DataTypes.STRING(40),
       allowNull: false,

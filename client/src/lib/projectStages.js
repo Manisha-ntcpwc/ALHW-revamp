@@ -3,7 +3,8 @@
 // Values a project has not been given yet (reference number, expected dates,
 // awarded / closure cost) show as "-".
 
-import { currentStageKey } from './projectWorkflow'
+// import { currentStageKey } from './projectWorkflow'
+import { currentStageKey, STAGE_KEY_BY_ID } from './projectWorkflow'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -13,12 +14,19 @@ export const stageTabs = (stages) => [
   { key: 'dropped', label: 'Dropped' },
 ]
 
+
 export const tabForKey = (tabs, key) => tabs.find((t) => t.key === key) ?? tabs[0]
 
 // Which tab a project belongs to: dropped projects leave their stage tab
-export function tabKeyOf(project, stages) {
+// export function tabKeyOf(project, stages) {
+//   if (project.status === 'Dropped') return 'dropped'
+//   return currentStageKey(project, stages)
+// }
+
+
+export function tabKeyOf(project) {
   if (project.status === 'Dropped') return 'dropped'
-  return currentStageKey(project, stages)
+  return STAGE_KEY_BY_ID[project.currentStageId] ?? null
 }
 
 const num = (v) => (v === null || v === undefined || v === '' ? null : Number(v))

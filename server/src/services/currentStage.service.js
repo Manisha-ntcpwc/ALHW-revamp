@@ -1,10 +1,11 @@
 const { Project, ProjectSubstage } = require('../models')
-const { activeSubstages, findStageByValue } = require('./master.service')
+const { activeSubstages } = require('./master.service')
+
+const CURRENT_STAGE = { PLANNING: 1, TENDERING: 2, IMPLEMENTATION: 3, COMPLETION: 4 }
 
 // current_stage_id = the stage now in progress
 async function updateCurrentStage(projectId, userId, transaction) {
   const project = await Project.findByPk(projectId, { transaction })
-  const stage = await findStageByValue(project.stage)
   const masters = await activeSubstages()
   const rows = await ProjectSubstage.findAll({ where: { projectId }, transaction })
   const saved = new Map(rows.map((r) => [r.substageId, r]))
@@ -20,17 +21,24 @@ async function updateCurrentStage(projectId, userId, transaction) {
     )
   }
 
-  const completed = Boolean(project.actualCompletionDate) && Number(project.closureCost) > 0
+  // A completed project stays completed
+  const completed =
+    project.currentStageId === CURRENT_STAGE.COMPLETION ||
+    (Boolean(project.actualCompletionDate) && Number(project.closureCost) > 0)
   // Old projects already in implementation have no sub-stage dates
-  const oldImplementation = rows.length === 0 && stage?.key === 'implementation'
+  const oldImplementation = rows.length === 0 && project.currentStageId === CURRENT_STAGE.IMPLEMENTATION
 
-  let currentStageId = 3
-  if (completed || stage?.key === 'completion') currentStageId = 4
-  else if (oldImplementation) currentStageId = 3
-  else if (!stageDone('planning')) currentStageId = 1
-  else if (!stageDone('tendering') || !(Number(project.awardedCost) > 0)) currentStageId = 2
+  let currentStageId = CURRENT_STAGE.IMPLEMENTATION
+  if (completed) currentStageId = CURRENT_STAGE.COMPLETION
+  else if (oldImplementation) currentStageId = CURRENT_STAGE.IMPLEMENTATION
+  else if (!stageDone('planning')) currentStageId = CURRENT_STAGE.PLANNING
+  else if (!stageDone('tendering') || !(Number(project.awardedCost) > 0)) currentStageId = CURRENT_STAGE.TENDERING
 
-  await project.update({ currentStageId, updatedBy: userId }, { transaction })
+  const stageChanged = currentStageId !== project.currentStageId
+  await project.update(
+    { currentStageId, ...(stageChanged && { stageUpdatedDate: new Date() }), updatedBy: userId },
+    { transaction }
+  )
 }
 
-module.exports = { updateCurrentStage }
+module.exports = { updateCurrentStage, CURRENT_STAGE }

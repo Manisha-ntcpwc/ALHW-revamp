@@ -1,5 +1,5 @@
 const { Project, DropRequest } = require('../models')
-const { PROJECT_STATUS, DROP_REQUEST_STATUS, STAGE_KEYS } = require('../constants/projects')
+// const { PROJECT_STATUS, DROP_REQUEST_STATUS, STAGE_KEYS } = require('../constants/projects')
 const { DROP_DECIDER_ROLES } = require('../constants/roles')
 const { badRequest, conflict, notFound } = require('../utils/httpError')
 const {
@@ -13,8 +13,12 @@ const {
   notFuture,
 } = require('../utils/validate')
 const { userSummary, pendingRequest, findProject, findEditableProject, createWithNextCode, toResponse } = require('../services/project.service')
-const { checkMasterValues, findStageByKey, findStageByValue } = require('../services/master.service')
-const { updateCurrentStage } = require('../services/currentStage.service') 
+// const { checkMasterValues, findStageByKey, findStageByValue } = require('../services/master.service')
+// const { updateCurrentStage } = require('../services/currentStage.service') 
+const { PROJECT_STATUS, DROP_REQUEST_STATUS } = require('../constants/projects')
+const { checkMasterValues } = require('../services/master.service')
+const { updateCurrentStage, CURRENT_STAGE } = require('../services/currentStage.service')
+
 
 // Optional text columns of the Project Details form, with their length limits
 const TEXT_FIELDS = {
@@ -79,9 +83,12 @@ function cleanChanges(body = {}) {
   if (body.cost !== undefined && body.cost !== '' && body.cost !== null) {
     changes.cost = optionalNumber(body.cost, 'Project Cost', { min: 0 })
   }
-  for (const key of ['stage', 'criticality']) {
-    if (body[key] !== undefined) changes[key] = requireString(body[key], key === 'stage' ? 'Stage' : 'Criticality')
-  }
+  // for (const key of ['stage', 'criticality']) {
+  //   if (body[key] !== undefined) changes[key] = requireString(body[key], key === 'stage' ? 'Stage' : 'Criticality')
+  // }
+
+  if (body.criticality !== undefined) changes.criticality = requireString(body.criticality, 'Criticality')
+
   for (const [key, [label, max]] of Object.entries(TEXT_FIELDS)) {
     const value = optionalText(body[key], label, max)
     if (value !== undefined) changes[key] = value
@@ -117,17 +124,17 @@ const checkExpectedDates = ({ expectedStartDate, expectedEndDate }) =>
   checkOrder(expectedStartDate, expectedEndDate, 'Expected End Date cannot be before the Expected Start Date')
 
 // What a stage needs before a project may enter it
-async function checkStageEntry(project, merged) {
-  if (merged.stage === project.stage) return
-  const stage = await findStageByValue(merged.stage)
-  if (!stage) throw badRequest('Unknown project stage')
-  if (stage.key === STAGE_KEYS.IMPLEMENTATION && !(merged.awardedCost > 0)) {
-    throw badRequest('Enter the awarded cost before moving the project to implementation')
-  }
-  if (stage.key === STAGE_KEYS.COMPLETION && (!merged.actualCompletionDate || !(merged.closureCost > 0))) {
-    throw badRequest('Enter the actual completion date and the closure cost before completing the project')
-  }
-}
+// async function checkStageEntry(project, merged) {
+//   if (merged.stage === project.stage) return
+//   const stage = await findStageByValue(merged.stage)
+//   if (!stage) throw badRequest('Unknown project stage')
+//   if (stage.key === STAGE_KEYS.IMPLEMENTATION && !(merged.awardedCost > 0)) {
+//     throw badRequest('Enter the awarded cost before moving the project to implementation')
+//   }
+//   if (stage.key === STAGE_KEYS.COMPLETION && (!merged.actualCompletionDate || !(merged.closureCost > 0))) {
+//     throw badRequest('Enter the actual completion date and the closure cost before completing the project')
+//   }
+// }
 
 exports.listProjects = async (req, res) => {
   const projects = await Project.findAll({
@@ -151,16 +158,24 @@ exports.createProject = async (req, res) => {
   checkExpectedDates(details)
   await checkMasterFields(details)
 
-  const stage = await findStageByKey(STAGE_KEYS.PLANNING)
-  if (!stage) throw conflict('The planning stage is not set up. Please contact the administrator.')
+  // const stage = await findStageByKey(STAGE_KEYS.PLANNING)
+  // if (!stage) throw conflict('The planning stage is not set up. Please contact the administrator.')
 
-  const project = await createWithNextCode({
+    const project = await createWithNextCode({
     ...details,
-    stage: stage.projectStage,
+    currentStageId: CURRENT_STAGE.PLANNING,
     stageUpdatedDate: new Date(),
     createdBy: req.user.id,
     updatedBy: req.user.id,
   })
+  
+  // const project = await createWithNextCode({
+  //   ...details,
+  //   stage: stage.projectStage,
+  //   stageUpdatedDate: new Date(),
+  //   createdBy: req.user.id,
+  //   updatedBy: req.user.id,
+  // })
   res.status(201).json(toResponse(await findProject(project.id)))
 }
 
@@ -173,6 +188,10 @@ exports.updateProject = async (req, res) => {
 
   const merged = { ...project.get({ plain: true }), ...changes }
   checkExpectedDates(merged)
+   
+  await project.update({ ...changes, updatedBy: req.user.id })
+  await updateCurrentStage(project.id, req.user.id)
+  res.json(toResponse(await findProject(project.id)))
   await checkStageEntry(project, merged)
 
   const stageChanged = changes.stage !== undefined && changes.stage !== project.stage
@@ -188,7 +207,7 @@ exports.updateProject = async (req, res) => {
 // ── Drop requests ─────────────────────────────────────────────
 
 const requestIncludes = [
-  { model: Project, as: 'project', attributes: ['id', 'projectCode', 'name', 'cost', 'stage', 'status'] },
+  { model: Project, as: 'project', attributes: ['id', 'projectCode', 'name', 'cost', 'currentStageId', 'status'] },
   { ...userSummary, as: 'requester' },
   { ...userSummary, as: 'decider' },
 ]
@@ -197,7 +216,7 @@ exports.createDropRequest = async (req, res) => {
   const project = await findProject(req.params.id)
   if (project.status === PROJECT_STATUS.DROPPED) throw conflict('This project has already been dropped')
   const completed = await findStageByKey(STAGE_KEYS.COMPLETION)
-  if (completed && project.stage === completed.projectStage) throw conflict('A completed project cannot be dropped')
+  if (project.currentStageId === CURRENT_STAGE.COMPLETION) throw conflict('A completed project cannot be dropped')
   if (project.dropRequests?.length) throw conflict('A drop request for this project is already awaiting a decision')
 
   const reason = requireString(req.body?.reason, 'Reason')
