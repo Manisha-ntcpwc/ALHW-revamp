@@ -34,7 +34,7 @@ const num = (v) => (v === null || v === undefined || v === '' ? null : Number(v)
 // "On time" or "Delayed by N days", from the target date and progress.
 // null when there is no target date to compare with.
 export function scheduleStatus(project, today = new Date()) {
-  const end = project.targetCompletionDate || project.expectedEndDate
+  const end = project.expectedEndDate
   if (!end) return null
   const due = new Date(`${String(end).slice(0, 10)}T00:00:00`)
   const midnight = new Date(today.getFullYear(), today.getMonth(), today.getDate())
@@ -67,12 +67,11 @@ export function toListRow(project, stages, dropDecisions = {}) {
     plan: project.plan ?? null,
     fundingCategory: project.fundingCategory ?? null,
     islandGroup: project.islandGroup ?? null,
-    // Projects entered before the Island field have only the free-text location
-    island: project.island ?? project.location ?? null,
+    island: project.island ?? null,
     estimatedStartDate: project.expectedStartDate ?? null,
-    estimatedEndDate: project.expectedEndDate ?? project.targetCompletionDate ?? null,
-    physicalProgress: num(project.physicalProgress),
-    financialProgress: num(project.financialProgress),
+    estimatedEndDate: project.expectedEndDate ?? null,
+    // physicalProgress: num(project.physicalProgress),
+    // financialProgress: num(project.financialProgress),
     scheduleLabel: schedule?.label ?? null,
     scheduleDelayed: schedule?.delayed ?? false,
     delayDays: schedule?.days ?? 0,

@@ -22,7 +22,6 @@ const { updateCurrentStage, CURRENT_STAGE } = require('../services/currentStage.
 
 // Optional text columns of the Project Details form, with their length limits
 const TEXT_FIELDS = {
-  location: ['Location', 150],
   remarks: ['Remarks', 1000],
   referenceNumber: ['Project Reference Number', 100],
   brief: ['Project Brief', 2000],
@@ -36,8 +35,8 @@ const TEXT_FIELDS = {
 }
 
 const NUMBER_FIELDS = {
-  physicalProgress: ['Physical Progress', { min: 0, max: 100 }],
-  financialProgress: ['Financial Progress', { min: 0, max: 100 }],
+  // physicalProgress: ['Physical Progress', { min: 0, max: 100 }],
+  // financialProgress: ['Financial Progress', { min: 0, max: 100 }],
   latitude: ['Latitude', { min: -90, max: 90 }],
   longitude: ['Longitude', { min: -180, max: 180 }],
   awardedCost: ['Awarded Cost', { min: 0 }],
@@ -45,7 +44,6 @@ const NUMBER_FIELDS = {
 }
 
 const DATE_FIELDS = {
-  targetCompletionDate: 'Target Completion Date',
   expectedStartDate: 'Expected Start Date',
   expectedEndDate: 'Expected End Date',
   actualCompletionDate: 'Actual Completion Date',
@@ -57,7 +55,6 @@ const REQUIRED_ON_CREATE = {
   cost: 'Project Cost',
   referenceNumber: 'Project Reference Number',
   brief: 'Project Brief',
-  scope: 'Project Scope',
   criticality: 'Criticality',
   fundingCategory: 'Funding Agency Category',
   plan: 'Plan',
@@ -73,7 +70,7 @@ const REQUIRED_ON_CREATE = {
 
 // All a new project may be given. Progress, stage, award and completion are
 // entered later, in their own stages.
-const CREATE_FIELDS = [...Object.keys(REQUIRED_ON_CREATE), 'location', 'remarks', 'fundingAgency']
+const CREATE_FIELDS = [...Object.keys(REQUIRED_ON_CREATE), 'remarks', 'fundingAgency']
 
 // The changes a request may make, cleaned and checked. Keys that are absent
 // stay as they are; an empty value clears an optional field.
@@ -97,9 +94,9 @@ function cleanChanges(body = {}) {
     const value = optionalNumber(body[key], label, limits)
     if (value !== undefined) changes[key] = value
   }
-  for (const key of ['physicalProgress', 'financialProgress']) {
-    if (typeof changes[key] === 'number') changes[key] = Math.round(changes[key])
-  }
+  // for (const key of ['physicalProgress', 'financialProgress']) {
+  //   if (typeof changes[key] === 'number') changes[key] = Math.round(changes[key])
+  // }
   for (const [key, label] of Object.entries(DATE_FIELDS)) {
     const value = optionalDate(body[key], label)
     if (value !== undefined) changes[key] = value
@@ -135,6 +132,17 @@ const checkExpectedDates = ({ expectedStartDate, expectedEndDate }) =>
 //     throw badRequest('Enter the actual completion date and the closure cost before completing the project')
 //   }
 // }
+// async function checkStageEntry(project, merged) {
+//   if (merged.stage === project.stage) return
+//   const stage = await findStageByValue(merged.stage)
+//   if (!stage) throw badRequest('Unknown project stage')
+//   if (stage.key === STAGE_KEYS.IMPLEMENTATION && !(merged.awardedCost > 0)) {
+//     throw badRequest('Enter the awarded cost before moving the project to implementation')
+//   }
+//   if (stage.key === STAGE_KEYS.COMPLETION && (!merged.actualCompletionDate || !(merged.closureCost > 0))) {
+//     throw badRequest('Enter the actual completion date and the closure cost before completing the project')
+//   }
+// }
 
 exports.listProjects = async (req, res) => {
   const projects = await Project.findAll({
@@ -149,12 +157,20 @@ exports.getProject = async (req, res) => {
 }
 
 // Adds a project from its Project Details; it starts in the planning stage
+// Adds a project from its Project Details
 exports.createProject = async (req, res) => {
   const details = cleanChanges(pick(req.body, CREATE_FIELDS))
+
   for (const [key, label] of Object.entries(REQUIRED_ON_CREATE)) {
-    if (details[key] === undefined || details[key] === null) throw badRequest(`${label} is required`)
+    if (details[key] === undefined || details[key] === null) {
+      throw badRequest(`${label} is required`)
+    }
   }
-  if (!(details.cost > 0)) throw badRequest('Project Cost must be more than 0')
+
+  if (!(details.cost > 0)) {
+    throw badRequest('Project Cost must be more than 0')
+  }
+
   checkExpectedDates(details)
   await checkMasterFields(details)
 

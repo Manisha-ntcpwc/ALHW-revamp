@@ -54,8 +54,7 @@ const toForm = (project) => ({
   ...Object.fromEntries(FIELDS.map((key) => [key, project[key] ?? ''])),
   criticality: project.criticality ?? 'Not Available',
   // Projects entered before the Island field have only the free-text location
-  island: project.island ?? project.location ?? '',
-  expectedEndDate: project.expectedEndDate ?? project.targetCompletionDate ?? '',
+  island: project.island ?? '',
 })
 
 function validate(form) {
@@ -177,7 +176,7 @@ export default function DetailsStage({ project, records, updateRecords, saveProj
     setStatus({ type: null, text: '' })
     try {
       // location is the older free-text place; it follows the island
-      await saveProject({ ...form, name: form.name.trim(), location: form.island })
+      await saveProject({ ...form, name: form.name.trim() })
       setStatus({ type: 'success', text: 'Project details saved.' })
     } catch (e) {
       setStatus({ type: 'error', text: e.message })
